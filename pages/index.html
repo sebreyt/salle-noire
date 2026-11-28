@@ -63,7 +63,7 @@
 
   <section class="apps">
     <a class="app" href="banc-optique/">
-      <img src="img/banc.webp" alt="Banc d'optique : lanterne, objet, lentille et écran sur le banc" loading="lazy">
+      <img src="img/banc-fixe.webp" data-anim="img/banc.webp" alt="Banc d'optique : lanterne, objet, lentille et écran sur le banc">
       <div class="corps">
         <h2>Banc d'optique</h2>
         <p class="tp">Optique géométrique et ondulatoire</p>
@@ -73,7 +73,7 @@
       </div>
     </a>
     <a class="app" href="michelson/">
-      <img src="img/michelson.webp" alt="Interféromètre de Michelson : vue de dessus de l'interféromètre et anneaux sur l'écran" loading="lazy">
+      <img src="img/michelson-fixe.webp" data-anim="img/michelson.webp" alt="Interféromètre de Michelson : vue de dessus de l'interféromètre et anneaux sur l'écran">
       <div class="corps">
         <h2>Interféromètre de Michelson</h2>
         <p class="tp">TP Michelson · ondes lumineuses</p>
@@ -83,7 +83,7 @@
       </div>
     </a>
     <a class="app" href="goniometre/">
-      <img src="img/goniometre.webp" alt="Spectrogoniomètre : vue de dessus et champ de la lunette avec le réticule" loading="lazy">
+      <img src="img/goniometre-fixe.webp" data-anim="img/goniometre.webp" alt="Spectrogoniomètre : vue de dessus et champ de la lunette avec le réticule">
       <div class="corps">
         <h2>Spectrogoniomètre</h2>
         <p class="tp">TP réseau et prisme</p>
@@ -122,6 +122,41 @@
       réutilisation et modification libres, sans usage commercial, en citant l'auteur et sous la même licence.</p>
   </footer>
 </div>
+<script>
+// Vignettes : image fixe d'office ; la boucle animée (~600 Ko) se charge au survol
+// (souris) ou quand la vignette est à l'écran (écran tactile, sans survol).
+(function () {
+  var imgs = [].slice.call(document.querySelectorAll("img[data-anim]"));
+  function voir(i, oui) {
+    i._veut = oui;
+    if (!oui) { if (i.getAttribute("src") !== i._fixe) i.src = i._fixe; return; }
+    if (i._pret) i.src = i.dataset.anim; else charger(i);
+  }
+  function charger(i) {
+    if (i._charge) return;
+    i._charge = new Image();
+    i._charge.onload = function () { i._pret = true; if (i._veut) i.src = i.dataset.anim; };
+    i._charge.src = i.dataset.anim;
+  }
+  imgs.forEach(function (i) { i._fixe = i.getAttribute("src"); });
+  if (window.matchMedia && matchMedia("(hover: hover)").matches) {
+    imgs.forEach(function (i) {
+      var a = i.closest("a") || i;
+      a.addEventListener("mouseenter", function () { voir(i, true); });
+      a.addEventListener("mouseleave", function () { voir(i, false); });
+    });
+    // préchargement discret une fois la page affichée : le survol démarre sans attente
+    addEventListener("load", function () {
+      setTimeout(function () { imgs.forEach(charger); }, 1500);
+    });
+  } else if ("IntersectionObserver" in window) {
+    var io = new IntersectionObserver(function (es) {
+      es.forEach(function (e) { voir(e.target, e.intersectionRatio >= 0.5); });
+    }, { threshold: [0, 0.5] });
+    imgs.forEach(function (i) { io.observe(i); });
+  }
+})();
+</script>
 <script src="commun/compteur.js"></script>
 <script src="commun/retour.js"></script>
 </body>

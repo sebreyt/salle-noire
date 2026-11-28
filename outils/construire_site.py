@@ -324,8 +324,9 @@ def construire(dest: Path) -> None:
     # Vignettes animées de l'accueil : versionnées comme le reste (sinon le cache heuristique
     # garde les vignettes fixes après qu'elles sont devenues animées, le HTML seul est no-cache).
     for cle in ("michelson", "goniometre", "banc"):
-        accueil = accueil.replace(f'src="img/{cle}.webp"',
-                                  f'src="img/{cle}.webp?v={empreinte(neuf / "img" / f"{cle}.webp")}"')
+        for nom, attr in ((f"{cle}-fixe", "src"), (cle, "data-anim")):   # fixe d'office, animée au survol
+            accueil = accueil.replace(f'{attr}="img/{nom}.webp"',
+                                      f'{attr}="img/{nom}.webp?v={empreinte(neuf / "img" / f"{nom}.webp")}"')
     accueil = accueil.replace("</head>", tete("accueil", TITRE_SEO["accueil"], "/", "apercu.jpg", "") + "</head>", 1)
     (neuf / "index.html").write_text(accueil, encoding="utf-8")
     scripts = "\n".join(f'<script src="../commun/{f}?v={v[f]}"></script>' for f in JS)
