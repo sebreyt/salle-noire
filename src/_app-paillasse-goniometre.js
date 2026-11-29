@@ -68,7 +68,9 @@
   };
   var INCONNUES = ["Ne", "Ar", "Kr", "He"];
   var NOMS_GAZ = { Ne: TRAD("néon"), Ar: "argon", Kr: "krypton", He: TRAD("hélium") };
-  // Filtres devant la fente (lampe halogène) : transmission T(λ), λ en nm.
+  // Filtres devant la fente, avec toutes les lampes : transmission T(λ), λ en nm. Sur une lampe à raies, chaque raie
+  // est pondérée par T (interférentiel 546 sur le mercure : la verte seule, 0,6 de son éclat) ; la luminance de la
+  // lampe reste calée sur son spectre NON filtré (`echelleLampe`), sinon le filtre ne retirerait aucune lumière.
   var FILTRES = {
     rouge: { nom: TRAD("Rouge"), T: function (l) { return 0.9 / (1 + Math.exp(-(l - 605) / 9)); } },
     vert: { nom: TRAD("Vert"), T: function (l) { return 0.8 * Math.exp(-Math.pow((l - 530) / 38, 2)); } },
@@ -167,8 +169,10 @@
       for (var i = 0; i < nb; i++) L.push(Math.round(lo + (i + 0.5) * (hi - lo) / nb));
       return L;
     }
+    var Tf = st.filtre && FILTRES[st.filtre] ? FILTRES[st.filtre].T : null;
     var src = st.lampe === "X" ? RAIES[st.cache.inc || "Ne"] : RAIES[st.lampe] || GO.SOURCES[st.lampe];
     if (!src || !src.length) return [];
+    if (Tf) src = src.map(function (r) { return [r[0], r[1] * Tf(r[0])]; });
     var max = 0; src.forEach(function (r) { max = Math.max(max, r[1]); });
     var garde = [];
     src.filter(function (r) { return r[1] >= 0.1 * max; }).sort(function (a, b) { return b[1] - a[1]; }).forEach(function (r) {
@@ -186,11 +190,17 @@
   // 0,5 mm, réseau et prisme) ; « toujours visible » l'écrase (compression), la luminosité réelle la montait en traits
   // verticaux. Au millième : sous 0,2 %, ~1 000 raies, rendu du champ inchangé (mesuré en node, 440²).
   var PAS_CHAMP = 1e-3;
+  function raiesLampe(st) {
+    return st.lampe === "X" ? RAIES[st.cache.inc || "Ne"] : st.lampe && (RAIES[st.lampe] || GC_ && GC_.SOURCES[st.lampe]) || null;
+  }
   function spectre(st, c) {
-    if (st.lampe === "X") return RAIES[st.cache.inc || "Ne"];
-    if (st.lampe && RAIES[st.lampe]) return RAIES[st.lampe];
-    if (st.lampe !== "W") return null;
-    var T = st.filtre && FILTRES[st.filtre] ? FILTRES[st.filtre].T : function () { return 1; };
+    var Tf = st.filtre && FILTRES[st.filtre] ? FILTRES[st.filtre].T : null;
+    if (st.lampe !== "W") {
+      var r = raiesLampe(st);
+      if (!r || !Tf) return st.lampe === "X" || RAIES[st.lampe] ? r : null;   // Hg, Na sans filtre : spectre du cœur
+      return r.map(function (q) { return [q[0], q[1] * Tf(q[0])]; });
+    }
+    var T = Tf || function () { return 1; };
     var L = [], l, p;
     for (l = 380; l <= 780; l += 5) L.push(l);
     if (c.plateau === "reseau") {
@@ -261,11 +271,12 @@
   // lampes spectrales basse pression (« cd », comme le sodium) ; halogène : filament, Y = ∫ planckRel ȳ dλ (le peigne
   // porte densité × intervalle en nm). null : celle du cœur (Hg, Na).
   var MI_ = (root && root.VITRINE_MICHELSON) || (typeof require === "function" ? require("./_app-michelson-coeur.js").Coeur : null);
+  var GC_ = (root && root.VITRINE_GONIOMETRE) || (typeof require === "function" ? require("./_app-goniometre-coeur.js").Coeur : null);
   var ECH_W = null;
   function echelleLampe(st) {
     var r = st.lampe === "X" ? RAIES[st.cache.inc || "Ne"] : st.lampe && RAIES[st.lampe], y = 0, l;
     if (r) { r.forEach(function (q) { y += q[1] * MI_.cie(q[0])[1]; }); return MI_.luminanceSource("cd") / y; }
-    if (st.lampe !== "W") return null;
+    if (st.lampe !== "W") return st.filtre && st.lampe && GC_ ? GC_.echelle({ lampe: st.lampe }) : null;   // Hg, Na filtrés
     if (ECH_W == null) { for (l = 380.5; l < 780; l += 1) y += planckRel(l) * MI_.cie(l)[1]; ECH_W = MI_.luminanceSource("bl") / y; }
     return ECH_W;
   }
@@ -335,7 +346,7 @@
         TRAD("Sans plus toucher à la plate-forme, pointer la raie dans l'ordre +p, puis dans l'ordre −p : fil vertical du réticule sur la raie, champ agrandi au plus, puis lâcher la lunette.")],
       titre: TRAD("les deux pointés faits sans toucher à la plate-forme, réseau en incidence normale à 30′ près.") },
     { id: "incidence", nom: TRAD("Déviation et incidence"),
-      observe: TRAD("En tournant le réseau, une raie diffractée se rapproche de l'ordre 0, s'arrête, puis repart : la déviation passe par un minimum. On peut échanger les angles d'incidence et d'émergence sans changer la déviation (retour inverse de la lumière) : le minimum est atteint quand ils sont égaux."),
+      observe: TRAD("En tournant le réseau, une raie diffractée se rapproche de l'ordre 0, s'arrête, puis repart : la déviation passe par un minimum. On peut échanger les angles d'incidence et d'émergence sans changer la déviation (retour inverse de la lumière) : le minimum est atteint quand ils sont égaux en valeur absolue."),
       etapes: [TRAD("Réseau posé, une raie de l'ordre 1 dans le champ."),
         TRAD("Tourner lentement la plate-forme, toujours dans le même sens, en regardant le champ ; si la raie en sort, l'y ramener avec la lunette."),
         TRAD("La raie s'arrête, puis repart dans l'autre sens : laisser la lunette où elle s'est arrêtée et continuer à tourner la plate-forme.")],
@@ -802,7 +813,7 @@
     var MED = { Hg: "mercure", Na: "sodium", Cd: "cadmium", X: "inconnue", W: "lanterne" };
     function figLampe() { return st.lampe ? { med: MED[st.lampe] } : { med: "eteinte", inconnue: st.lampeAvant === "X" }; }
     function mettreLampe(k) {
-      if (k) { st.lampe = k; st.lampeAvant = k; }   // filtre et diaphragme gardés : sans effet hors halogène, hors réseau
+      if (k) { st.lampe = k; st.lampeAvant = k; }   // filtre et diaphragme gardés (le diaphragme : sans effet hors réseau)
       else { if (st.lampe) st.lampeAvant = st.lampe; st.lampe = null; }
       sale.etagere = sale.tete = true; modifie("dessin champ lum loupe");
     }
@@ -1002,7 +1013,7 @@
         if (o.type !== "raie" || o.I < 0.004) return;
         if (continu(st) && Math.abs(o.lam / 10 - Math.round(o.lam / 10)) > 1e-6) return;
         var ci = Math.cos(GO.wrapDroite(ps)), Wg = st.plateau === "reseau" ? Math.min(30 / ci, 40) : 30, W = Wg * Math.cos(o.theta);
-        var coul = o.p === 0 && (st.lampe === "Hg" || continu(st)) ? "#dfe4ff" : couleur(o.lam), op = Math.min(0.3, 0.05 + 0.3 * o.I);
+        var coul = o.p === 0 && !st.filtre && (st.lampe === "Hg" || continu(st)) ? "#dfe4ff" : couleur(o.lam), op = Math.min(0.3, 0.05 + 0.3 * o.I);
         // prisme : faisceau dans le verre entre ses bords sur les deux faces, puis sortie décalée de l'axe (decal)
         var r0 = 0, dec = 0;
         if (o.trajet) {
@@ -1044,7 +1055,7 @@
       if (st.plateau === "miroir" && st.lampe_lunette) ob = V.objets[1];
       else V.objets.forEach(function (o) { if (o.type === "raie" && o.I > 0.004 && o.Wcap > 0 && o.Delta != null && (!ob || Math.abs(o.X) < Math.abs(ob.X))) ob = o; });
       if (ob) {
-        var coul = ob.type === "retour" ? "#ffcf96" : ob.p === 0 && (st.lampe === "Hg" || continu(st)) ? "#dfe4ff" : couleur(ob.lam);
+        var coul = ob.type === "retour" ? "#ffcf96" : ob.p === 0 && !st.filtre && (st.lampe === "Hg" || continu(st)) ? "#dfe4ff" : couleur(ob.lam);
         // cône convergent venant de l'objectif (gauche), pointe = image, puis cône divergent vers l'oculaire
         var xt = xr - ob.Delta / MM * K2, xtc = clamp(xt, -400, 700);
         svg("polygon", { points: "0," + (y0 - xtc * pente) + " " + xtc + "," + y0 + " 0," + (y0 + xtc * pente), fill: coul, "fill-opacity": 0.24 }, h);
@@ -1204,12 +1215,12 @@
           a3: a3(TRAD("Lampe {0}", [LAMPES[k].court.toLowerCase()]), (k === "X" ? TRAD("nature inconnue, à identifier par ses raies · ") : k === "W" ? TRAD("spectre continu, filtres devant la fente · ") : "") +
             (pose ? TRAD("clic : l'éteindre") : TRAD("clic : la mettre devant la fente (remplace)")) + TRAD(" · aussi : clic sur la lampe du dessin")) };
       });
-      var W = continu(st), res = st.plateau === "reseau";
+      var W = !!st.lampe, res = st.plateau === "reseau";
       return Object.keys(FILTRES).map(function (k) {
         var pose = W && st.filtre === k;
         return { cle: "F" + k, nom: k === "interf" ? TRAD("Interf. 546") : FILTRES[k].nom, mini: K.Dessin.svgMini({ med: "filtre", teinte: TEINTES[k] || "#888" }), pose: pose, dis: !W,
           a3: W ? a3(TRAD("Filtre {0}", [FILTRES[k].nom.toLowerCase()]), (k === "interf" ? TRAD("interférentiel, centré sur 546 nm, bande passante 10 nm") : TRAD("coloré, en verre, à large bande")) + TRAD(" · clic : {0}", [(pose ? TRAD("le retirer") : TRAD("le poser devant la fente (remplace)"))]))
-            : a3(TRAD("Filtre {0}", [FILTRES[k].nom.toLowerCase()]), TRAD("avec la lampe halogène seulement (spectre continu) : la mettre d'abord")) };
+            : a3(TRAD("Filtre {0}", [FILTRES[k].nom.toLowerCase()]), TRAD("devant la fente d'une lampe allumée : en allumer une d'abord")) };
       }).concat([2e-3, 1e-3].map(function (d) {
         var l = d / MM, pose = res && st.diaph === d;
         return { cle: "D" + l, nom: TRAD("Diaphr. {0} mm", [l]), mini: K.Dessin.svgMini({ med: "diaph", l: l }), pose: pose, dis: !res,
@@ -1221,7 +1232,7 @@
       var t = c.charAt(0), k = c.slice(1);
       if (t === "P") { mettrePlat(st.plateau === k ? "rien" : k); return; }
       else if (t === "L") { mettreLampe(st.lampe === k ? null : k); return; }
-      else if (t === "F") { if (!continu(st)) return; st.filtre = st.filtre === k ? null : k; }
+      else if (t === "F") { if (!st.lampe) return; st.filtre = st.filtre === k ? null : k; }
       else if (t === "D") { if (st.plateau !== "reseau") return; var d = parseFloat(k) * MM; st.diaph = st.diaph === d ? null : d; }
       sale.etagere = sale.tete = true; modifie("dessin champ lum loupe");
     }
@@ -1230,7 +1241,7 @@
       var t = c.charAt(0), xl = xFente() - 32;
       if (t === "P" && Math.hypot(p.x, p.y) < 75) return TRAD("lâché ici : sur la plate-forme");
       if (t === "L" && Math.hypot(p.x - xl, p.y) < 50) return TRAD("lâchée ici : elle remplace la lampe");
-      if (t === "F" && continu(st) && p.x < -110 && p.x > xl - 30 && Math.abs(p.y) < 40) return TRAD("lâché ici : devant la fente");
+      if (t === "F" && st.lampe && p.x < -110 && p.x > xl - 30 && Math.abs(p.y) < 40) return TRAD("lâché ici : devant la fente");
       if (t === "D" && st.plateau === "reseau" && Math.hypot(p.x, p.y) < 75) return TRAD("lâché ici : devant le réseau");
       return null;
     }
@@ -1239,7 +1250,7 @@
       // `lab` est le libellé affiché, seul traduit — même distinction que les pièces (`cle` / `nom`).
       onglets: function () { return [{ nom: "Plate-forme", lab: TRAD("Plate-forme"), a3: TRAD("<b>Plate-forme</b> — réseau, miroir, prisme : un seul à la fois") },
         { nom: "Lampes", lab: TRAD("Lampes"), a3: TRAD("<b>Lampes</b> — devant la fente du collimateur : une seule à la fois") },
-        { nom: "Filtres et diaphragmes", lab: TRAD("Filtres et diaphragmes"), a3: TRAD("<b>Filtres et diaphragmes</b> — filtres avec la lampe halogène ; diaphragmes devant le réseau") }]; },
+        { nom: "Filtres et diaphragmes", lab: TRAD("Filtres et diaphragmes"), a3: TRAD("<b>Filtres et diaphragmes</b> — filtres devant la fente, avec toute lampe ; diaphragmes devant le réseau") }]; },
       cartes: cartesEt,
       glisse: function (c, ev) {
         var q = poseCarte(c, K.ptSvg(ev)), t = c.charAt(0), k = c.slice(1);
@@ -1666,7 +1677,7 @@
         var l = versL(p), xr = xRet(), xo = xOc();
         if (l.x > xr + 3 && l.x < xo + 17 && Math.abs(l.y) < 14) return TRAD("<b>Oculaire</b> — glisser le long de la lunette, ou molette dessus (Maj : fin · Ctrl+Maj : ultrafin · Ctrl : gros) : le réticule net pour son œil");
         if (l.x > 16 && l.x < xo + 17 && Math.abs(l.y) < 22) return TRAD("<b>Lunette</b> — {0} · lecture : loupe du vernier sous le champ", [ROT]);
-        if (p.x < -110 && p.x > xFente() - 10 && Math.abs(p.y) < 22) return TRAD("<b>Collimateur</b> — fixe · on y lâche un filtre (avec la lampe halogène)");
+        if (p.x < -110 && p.x > xFente() - 10 && Math.abs(p.y) < 22) return TRAD("<b>Collimateur</b> — fixe · on y lâche un filtre, devant la fente");
       }
       return TRAD("<b>Goniomètre</b> vu de dessus — glisser la lunette ou la plate-forme pour les tourner · faire rouler les molettes · clic sur la lampe : changer, éteindre · {0} : tous les gestes", [k_("?")]);
     }
@@ -1694,7 +1705,7 @@
         [TRAD("clic droit sur la plate-forme"), TRAD("le menu des objets : réseau, miroir, prisme, ou l'ôter")],
         [TRAD("Faisceau, Loupe du réticule, Gros plan"), TRAD("les trois aides : la lumière de la fente à l'œil ; où se forme l'image dans la lunette ; la plate-forme de près (panneaux déplaçables par leur titre)")]],
       [TRAD("Étagère")]: [[TRAD("carte : clic"), TRAD("la poser (remplace) ; sur la carte posée (surlignée) : la retirer")], [TRAD("carte : glisser"), TRAD("sur la plate-forme, la lampe, le collimateur : l'y poser ; ailleurs : rien")],
-        [TRAD("onglets"), TRAD("Plate-forme · Lampes · Filtres et diaphragmes (filtres : avec l'halogène ; diaphragmes : devant le réseau)")], [TRAD("▾, Éléments ▴"), TRAD("replier l'étagère, la rouvrir")]],
+        [TRAD("onglets"), TRAD("Plate-forme · Lampes · Filtres et diaphragmes (filtres : devant la fente ; diaphragmes : devant le réseau)")], [TRAD("▾, Éléments ▴"), TRAD("replier l'étagère, la rouvrir")]],
       [TRAD("Champ")]: [[TRAD("molette"), TRAD("×1, ×2, ×4 autour du pointeur")], [TRAD("− + Tout le champ"), TRAD("palier précédent, suivant ; ×1 et œil recentré")], [TRAD("glisser"), TRAD("se déplacer dans le champ agrandi (au ×1 : l'œil)")],
         [TRAD("Maj+glisser"), TRAD("déplacer l'œil, fin (Ctrl+glisser : moins fin ; ou flèches)")], [TRAD("clic sur un objet"), TRAD("l'œil le regarde")], [TRAD("double-clic"), TRAD("tout le champ, œil recentré")],
         [TRAD("Accommoder, Œil libre, Œil"), TRAD("sous le champ : forcer l'accommodation, la rendre à l'œil, choisir l'œil")], [TRAD("vernier"), TRAD("loupe (clic : en grand), lecture, « Vérifier ma lecture », « S'entraîner »")],

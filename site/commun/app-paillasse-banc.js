@@ -231,7 +231,7 @@
   // polariseur (ou ligne neutre de la lame) VERTICAL sur les miniatures, alors que le cœur compte rot depuis son axe x.
   // Le repère du cœur est donc tourné de 90° par rapport au dessin, sans effet : rien d'autre sur le banc ne dépend de
   // la polarisation (lumière naturelle, laser compris), seuls les angles RELATIFS des pièces comptent.
-  PIECES.polariseur = { nom: TRAD("Polariseur"), court: TRAD("polariseur"), type: "polariseur", max: 2, orientable: true,
+  PIECES.polariseur = { nom: TRAD("Polariseur"), court: TRAD("polariseur"), type: "polariseur", max: 3, orientable: true,
     titre: TRAD("Polariseur (ou analyseur) gradué en degrés : il ne laisse passer que la vibration parallèle à son axe.") };
   PIECES.lameD = { nom: TRAD("Lame demi-onde"), court: "λ/2", type: "lame", params: { ordre: "demi" }, max: 1, orientable: true,
     titre: TRAD("Lame demi-onde d'ordre zéro pour 546 nm, orientable : elle retarde d'une demi-période la vibration parallèle à l'une de ses lignes neutres.") };
@@ -472,10 +472,10 @@
     vue: "dessus", aides: { faisceau: true }, zoom: 50, f: function (st) { quatreF(st, 3, ["grilleCroisee"], ["fente", { e: 0.2 }]); } };
   // Couteau à 45 µm de l'axe (l'image du trou a 50 µm de rayon), sur la lettre gravée et non sur la goutte : la goutte
   // (1 rad sur 1,2 mm, phase douce) ne donnait qu'une tache claire et floue, sans bord ni relief lisible.
-  // Les bords nets de la lettre diffractent au-delà du couteau : seuls les bords perpendiculaires à son arête
+  // Les bords nets de la lettre diffractent au-delà du couteau : seuls les bords parallèles à son arête
   // (verticaux) ressortent en clair, le fond reste sombre ; couteau sur l'axe (xc = 0) : relief, un côté de chaque
   // bord vertical clair, l'autre sombre (vérifié sur le processeur).
-  MONTAGES.strioscopie = { nom: TRAD("Strioscopie"), titre: TRAD("Une lettre gravée dans le verre (objet de phase) en montage 4f : sans filtrage, l'écran est uniformément éclairé et la lettre ne se voit pas. Un couteau dans le plan focal arrête presque toute l'image du trou source : seuls les bords de la lettre perpendiculaires à l'arête du couteau apparaissent, en clair sur un fond sombre. Reculer le couteau jusqu'à couper cette image en deux : la lettre paraît en relief, chaque bord clair d'un côté, sombre de l'autre ; tourner le couteau d'un quart de tour fait ressortir les autres bords."),
+  MONTAGES.strioscopie = { nom: TRAD("Strioscopie"), titre: TRAD("Une lettre gravée dans le verre (objet de phase) en montage 4f : sans filtrage, l'écran est uniformément éclairé et la lettre ne se voit pas. Un couteau dans le plan focal arrête presque toute l'image du trou source : seuls les bords de la lettre parallèles à l'arête du couteau apparaissent, en clair sur un fond sombre. Reculer le couteau jusqu'à couper cette image en deux : la lettre paraît en relief, chaque bord clair d'un côté, sombre de l'autre ; tourner le couteau d'un quart de tour fait ressortir les autres bords."),
     vue: "dessus", aides: { faisceau: true }, zoom: 25, f: function (st) { quatreF(st, 26, ["objetPhase", { forme: "lettre" }], ["couteau", { xc: 0.045 }]); } };
   // Fond noir sur la lettre gravée, pas sur la goutte : le spectre de la goutte (1,2 mm) tient presque entier sous la
   // pastille (0,1 mm de rayon), qui l'arrête avec le fond (contraste ~2) ; les bords nets de la lettre diffractent
