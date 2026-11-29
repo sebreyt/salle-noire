@@ -803,6 +803,14 @@
     });
     return [I0 + I, I0];
   }
+  // Positions du chariot échantillonnées entre deux images de la courbe (k0 → k1, positions entières de 10 nm), au plus
+  // `budget` points : un PEIGNE ABSOLU, multiples de `pas`, pour que les positions échantillonnées ne dépendent que du
+  // chariot et pas des bornes de l'image (deux images décalées retombent sur les mêmes points là où elles se recouvrent) ;
+  // les positions sautées sont calculées ensuite, quand le chariotage laisse du temps.
+  function peignePD(k0, k1, budget) {
+    var nb = Math.abs(k1 - k0), pas = Math.max(1, Math.ceil(nb / (budget || 3000))), sg = k1 >= k0 ? 1 : -1;
+    return { pas: pas, sg: sg, premier: (sg > 0 ? Math.ceil(k0 / pas) : Math.floor(k0 / pas)) * pas, nb: nb };
+  }
   // Barrette : n points sur la portion [a, b] (m, depuis l'extrémité « 0 ») d'un segment de longueur L centré en
   // (x, y), d'angle ang (degrés, sens trigonométrique) ; pixel de la passe = pas des points (des franges plus fines
   // qu'un point donnent un éclairement uniforme). Renvoie l'XYZ de chaque point, moyenné sur `passes` passes.
@@ -1761,6 +1769,26 @@
   ];
   CONFIGS.forEach(function (c) { if (c.manip) c.nom = nomEtape(c.id); });
 
+  // Repères A et B posés sur la courbe de la photodiode : cycle des clics, lecture de la course entre eux et de la
+  // course par intervalle, conversion entre une position du chariot (mm) et un pixel du graphe. Sans DOM : l'interface
+  // seule s'en sert, les tests les lisent ici.
+  var REPERES_PD = {
+    // Cycle des clics, {a, b} → {a, b} : le premier pose A, le deuxième B, le troisième repart de A (B effacé).
+    cycle: function (rep, v) {
+      rep = rep || {};
+      if (rep.a == null || rep.b != null) return { a: v, b: null };
+      return { a: rep.a, b: v };
+    },
+    // Course |B − A| et course par intervalle, en µm au dixième ; null tant qu'il manque un repère.
+    lecture: function (a, b, n) {
+      if (a == null || b == null || !isFinite(a) || !isFinite(b)) return null;
+      var m = Math.max(1, Math.round(n || 1)), d = Math.abs(b - a) * 1000;
+      return { course: Math.round(d * 10) / 10, par: Math.round(d * 10 / m) / 10, n: m };
+    },
+    // Abscisse (mm) d'un pixel du graphe, et l'inverse ; axe = { x0, x1 } (marges en px), { xa, xb } (bornes en mm).
+    position: function (px, axe) { return axe.xa + (px - axe.x0) / Math.max(1e-9, axe.x1 - axe.x0) * (axe.xb - axe.xa); },
+    pixel: function (v, axe) { return axe.x0 + (v - axe.xa) / Math.max(1e-9, axe.xb - axe.xa) * (axe.x1 - axe.x0); }
+  };
   var Michelson = {
     CONFIGS: CONFIGS, MANIPS: MANIPS, viser: viser, compApeuPres: compApeuPres,
     ARM: ARM, KC: KC, KA: KA, KB: KB, LAMPES: LAMPES, FORMES: FORMES, ELEMENTS: ELEMENTS, W_VUE: W_VUE,
@@ -1772,10 +1800,11 @@
     porte: porte, posDep: posDep, normaliserPorte: normaliserPorte, migrer: migrer, D_DEPOLI: D_DEPOLI, R_DEPOLI: R_DEPOLI,
     PUPILLE_DEFAUT: PUPILLE_DEFAUT, pupilleDe: pupilleDe, kDepoli: kDepoli, intensiteLaser: intensiteLaser, reelle: reelle, visionDe: visionDe, visionMesure: visionMesure,
     deltaCentre: deltaCentre, transfert: transfert, geometrie: geometrie, mesure: mesure, analyse: analyse, assezDeLumiere: assezDeLumiere,
-    passeCapteur: passeCapteur, photodiode: photodiode, barrette: barrette, spectro: spectro, fenetreSpectro: fenetreSpectro,
+    passeCapteur: passeCapteur, photodiode: photodiode, peignePD: peignePD, barrette: barrette, spectro: spectro, fenetreSpectro: fenetreSpectro,
     modeAcc: modeAcc, accommodation: accommodation, accPour: accPour, accommoder: accommoder,
     L_BARRETTE: L_BARRETTE, CAPTEURS: CAPTEURS, capteurs: capteurs, ETAPES: ETAPES, indice: indice, cible: cible, atteinte: atteinte,
     SEUILS: SEUILS, niveauReglage: niveauReglage, voie: voie, figureDe: figureDe, GESTES: GESTES,
+    REPERES_PD: REPERES_PD,
     appliquerGeste: appliquerGeste, zSource: zSource, migrerEtapes: migrerEtapes
   };
   if (typeof module !== "undefined" && module.exports) { module.exports = { Michelson: Michelson }; return; }
@@ -3009,7 +3038,9 @@
     }
 
     // ---- affichage du capteur : panneau flottant, gardé à côté du cahier ----
-    var CAP = { sale: true, fin: false, t: 0, pd: null, echelle: 0, tDessin: 0, donnees: null };
+    // `rep` : les deux repères A et B de la courbe de la photodiode, en positions ABSOLUES du chariot (mm, même grandeur
+    // que c3Vu) — hors de l'état, comme `pd` : une pose n'est ni sauvée ni annulée par Ctrl+Z.
+    var CAP = { sale: true, fin: false, t: 0, pd: null, echelle: 0, tDessin: 0, donnees: null, rep: { a: null, b: null }, repN: 1, vueMil: null };
     CAP.panneau = K.panneau("pl-capteur", TRAD("Capteur"), { libre: true });
     (function () {
       var C = CAP.panneau.corps;
@@ -3028,7 +3059,13 @@
         var c = st.capteur;
         if (!c) return;
         if (c.type === "photodiode") {
-          var i = FEN_PD.indexOf(c.fen || 10); c.fen = FEN_PD[clamp((i < 0 ? 3 : i) + sg, 0, FEN_PD.length - 1)]; CAP.tDessin = 0;
+          var w0 = c.fen || 10, w1 = clamp(w0 * (sg > 0 ? 1.4 : 1 / 1.4), FEN_PD_MIN, FEN_PD_MAX);
+          if (CAP.vueMil != null) {   // vue détachée : zoom autour du pointeur
+            var rp = CAP.cv.getBoundingClientRect(), up = clamp((ev.clientX - rp.left - GM.g) / (rp.width - GM.g - GM.d), 0, 1);
+            var xp = CAP.vueMil + (up - 0.5) * w0 / 1000;
+            CAP.vueMil = xp - (up - 0.5) * w1 / 1000;
+          }
+          c.fen = w1; CAP.tDessin = 0;
         } else if (c.type === "fibre") {
           var r = CAP.cv.getBoundingClientRect(), f = fenetre(), u = clamp((ev.clientX - r.left - GM.g) / (r.width - GM.g - GM.d), 0, 1);
           var lc = f[0] + u * (f[1] - f[0]), w = (f[1] - f[0]) * (sg > 0 ? 1.4 : 1 / 1.4);
@@ -3045,6 +3082,41 @@
       // curseur de lecture : le pointeur sur le graphe donne l'abscisse
       CAP.cv.addEventListener("pointermove", function (ev) { CAP.px = ev.clientX - CAP.cv.getBoundingClientRect().left; CAP.redessiner(); });
       CAP.cv.addEventListener("pointerleave", function () { CAP.px = null; CAP.redessiner(); });
+      // repères de la courbe de la photodiode : un clic POSE (A, puis B), la prise d'un repère à moins de 6 px de son
+      // trait le fait GLISSER. La position est celle du chariot (mm), lue sur l'axe du graphe : elle ne bouge pas quand
+      // la fenêtre glisse.
+      CAP.cv.addEventListener("pointerdown", function (ev) {
+        var c = st.capteur, A = CAP.axe;
+        if (!A || !c || c.type !== "photodiode" || (ev.button || 0) !== 0) return;
+        var ref = CAP.cv.getBoundingClientRect(), px = ev.clientX - ref.left;
+        if (px < A.G.x0 - 4 || px > A.G.x1 + 4) return;
+        // bornes du graphe en position du chariot (mm), comme les repères : l'axe est en µm depuis l'origine de la trace
+        var axe = { x0: A.G.x0, x1: A.G.x1, xa: CAP.origine + A.xa / 1000, xb: CAP.origine + A.xb / 1000 };
+        var pris = repereSous(px, axe), x0 = px, bouge = false, mil0 = (axe.xa + axe.xb) / 2;
+        function bouger(e) {
+          var p = e.clientX - ref.left;
+          if (!bouge && Math.abs(p - x0) < 2) return;
+          bouge = true;
+          if (!pris) {   // glisser ailleurs : la vue se déplace et cesse de suivre le chariot
+            CAP.vueMil = mil0 - (p - x0) / Math.max(1, axe.x1 - axe.x0) * (axe.xb - axe.xa);
+            majSuivre(); CAP.tDessin = 0; CAP.redessiner(); return;
+          }
+          CAP.rep[pris] = clamp(REPERES_PD.position(p, axe), Math.min(axe.xa, axe.xb), Math.max(axe.xa, axe.xb));
+          majReperes(); CAP.redessiner();
+        }
+        function lacher() {
+          root.removeEventListener("pointermove", bouger); root.removeEventListener("pointerup", lacher); root.removeEventListener("pointercancel", annuler);
+          if (bouge || pris) return;                       // glisser un repère, ou le saisir sans bouger : rien de plus
+          CAP.rep = REPERES_PD.cycle(CAP.rep, REPERES_PD.position(x0, axe));
+          majReperes(); CAP.px = x0; CAP.redessiner();
+        }
+        function annuler() {                               // geste pris par le navigateur : ni pose ni glisser
+          root.removeEventListener("pointermove", bouger); root.removeEventListener("pointerup", lacher); root.removeEventListener("pointercancel", annuler);
+        }
+        if (pris) ev.preventDefault();
+        root.addEventListener("pointermove", bouger); root.addEventListener("pointerup", lacher); root.addEventListener("pointercancel", annuler);
+      });
+      CAP.cv.setAttribute("data-a3", TRAD("<b>Courbe de la photodiode</b> — clic : poser un repère (A, puis B) · glisser un repère : le déplacer · glisser ailleurs : déplacer la vue · molette : zoom"));
     })();
     function fenBarrette() { var c = st.capteur, Lm = capteurs(st).L * 1000; return c && c.zb && c.zb[1] <= Lm + 1e-9 ? c.zb : [0, Lm]; }
     CAP.redessiner = function () {
@@ -3057,7 +3129,7 @@
       if (CAP.bGrand) CAP.bGrand.innerHTML = v ? TRAD("Réduire") : TRAD("Agrandir");
       CAP.tDessin = 0; CAP.redessiner();
     }
-    var FEN_PD = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000];   // largeur de la fenêtre de la photodiode, µm de chariot
+    var FEN_PD_MIN = 1, FEN_PD_MAX = 50000;   // largeur de la fenêtre de la photodiode, µm de chariot (molette : ×1,4 par cran)
     var GM = { g: 34, d: 8, h: 8, b: 30 };                            // marges du graphe (px)
     function fenetre() {
       var c = st.capteur, cle = st.lampe + "|" + (st.filtre || "");
@@ -3074,6 +3146,8 @@
     CAP.nouveau = function () {
       CAP.type = st.capteur ? st.capteur.type : null;
       CAP.pd = null; CAP.echelle = 0; CAP.donnees = null; CAP.fenDonnees = null; CAP.sale = true; CAP.fin = false; CAP.tDessin = 0;
+      CAP.rep = { a: null, b: null }; CAP.repN = 1; CAP.vueMil = null; CAP.bSuivre = null;
+      CAP.lect = CAP.lectD = CAP.lectP = CAP.lectIn = CAP.bRep = null; CAP.pdAxes = null;
       var c = st.capteur, ouvert = !!c && vue(st) === "ecran";
       if (c) CAP.titre.textContent = NOMS_CAPTEUR[c.type];
       if (ouvert !== CAP.panneau.ouvert()) { var sb = CAP.panneau.surBascule; CAP.panneau.surBascule = null; CAP.panneau.basculer(ouvert); CAP.panneau.surBascule = sb; }
@@ -3082,8 +3156,31 @@
       CAP.bGrand = K.bouton(CAP.pied, TRAD("Agrandir"), function () { grand(!CAP.grand); }, "pl-btn-p");
       grand(c.type === "barrette");
       if (c.type === "photodiode") {
-        K.bouton(CAP.pied, TRAD("Effacer la trace"), function () { CAP.pd = null; CAP.tDessin = 0; }, "pl-btn-p");
-        el("span", "pl-cap-n", CAP.pied, TRAD("Charioter : l'éclairement s'inscrit selon le déplacement du chariot. Molette sur le graphe : largeur de la fenêtre."));
+        K.bouton(CAP.pied, TRAD("Effacer la trace"), function () { CAP.pd = null; effacerReperes(); CAP.tDessin = 0; }, "pl-btn-p");
+        CAP.bSuivre = K.bouton(CAP.pied, TRAD("Suivre le chariot"), function () { CAP.vueMil = null; majSuivre(); CAP.tDessin = 0; }, "pl-btn-p");
+        CAP.bSuivre.title = TRAD("Recentre la vue sur la position du chariot, et la fait de nouveau suivre le chariotage.");
+        majSuivre();
+        CAP.bRep = K.bouton(CAP.pied, TRAD("Effacer les repères"), function () { effacerReperes(); CAP.tDessin = 0; }, "pl-btn-p");
+        CAP.bRep.title = TRAD("Retire les deux repères A et B de la courbe ; la trace reste.");
+        // les repères se lisent ici : course de A à B, et course par intervalle pour le nombre d'intervalles saisi
+        CAP.lect = el("div", "pl-cap-n", CAP.pied);
+        CAP.lect.style.cssText = "flex:1 1 100%;display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;color:#d7dde4;font-size:11.5px;font-variant-numeric:tabular-nums;margin-top:2px";
+        CAP.lectD = el("span", "", CAP.lect);
+        el("span", "", CAP.lect, TRAD("intervalles :"));
+        CAP.lectIn = el("input", "", CAP.lect);
+        CAP.lectIn.type = "number"; CAP.lectIn.min = "1"; CAP.lectIn.step = "1"; CAP.lectIn.value = String(CAP.repN);
+        CAP.lectIn.setAttribute("aria-label", TRAD("intervalles :"));
+        CAP.lectIn.style.cssText = "width:52px;padding:1px 4px;background:#0f1215;color:#d7dde4;border:1px solid #2c323b;border-radius:4px;font:inherit";
+        CAP.lectIn.addEventListener("input", function () {
+          var v = parseInt(String(CAP.lectIn.value).replace(/[^0-9]/g, ""), 10);
+          if (v >= 1) { CAP.repN = v; majReperes(); }
+        });
+        CAP.lectIn.addEventListener("change", function () {
+          CAP.repN = Math.max(1, Math.round(+CAP.lectIn.value || 1)); CAP.lectIn.value = String(CAP.repN); majReperes();
+        });
+        CAP.lectP = el("span", "", CAP.lect);
+        majReperes();
+        el("span", "pl-cap-n", CAP.pied, TRAD("Charioter : l'éclairement s'inscrit selon le déplacement du chariot. Molette sur le graphe : zoom ; glisser : déplacer la vue. Clic : poser un repère (A, puis B) ; glisser un repère : le déplacer."));
       } else if (c.type === "fibre") {
         K.bouton(CAP.pied, TRAD("Fenêtre de la lampe"), function () { c.fen = null; CAP.sale = true; K.modifie(); }, "pl-btn-p");
         K.bouton(CAP.pied, TRAD("Tout le visible"), function () { c.fen = [380, 720]; c.fenLampe = st.lampe + "|" + (st.filtre || ""); CAP.sale = true; K.modifie(); }, "pl-btn-p");
@@ -3121,6 +3218,7 @@
       }
       var pd = CAP.pd;
       if (!pd || !pd.bins.size) return null;
+      while (pd.trous && pd.trous.length) completerPD(pd, c, BUDGET_PD_MAX, Math.round(c3Vu * 1e5));   // aucun trou dans le fichier
       Array.from(pd.bins.keys()).sort(function (u, v) { return u - v; }).forEach(function (k) { L.push([(k * 1e-5 - pd.origine) * 1000, pd.bins.get(k)]); });
       return { nom: "photodiode.csv", entetes: ["deplacement_chariot_um", "I_sur_I_moyen"], lignes: L };
     };
@@ -3237,28 +3335,94 @@
       for (i = 0; i < n; i++) { var yy = G.y0 - Math.min(1, Math.max(0, d.I[i]) / E) * (G.y0 - G.y1), xx = G.x0 + (i + .5) * dx; if (i) x.lineTo(xx, yy); else x.moveTo(xx, yy); }
       x.stroke();
     }
-    function dessinerPhotodiode() { tracePhotodiode(); curseur(" µm", 1); }
+    // La courbe, le curseur du pointeur, puis les repères : dessinés en dernier, leurs lettres restent lisibles quand
+    // l'étiquette du curseur passe sur un trait.
+    function dessinerPhotodiode() {
+      tracePhotodiode(); curseur(" µm", 1);
+      if (CAP.pdAxes && CAP.axe) reperes(CAP.axe.G, CAP.pdAxes.xa, CAP.pdAxes.xb, CAP.pdAxes.orig);
+    }
+    // Repères A et B : deux traits verticaux pleins à l'abscisse du chariot, une lettre en haut ; un repère hors de la
+    // fenêtre affichée se signale par une flèche au bord, de son côté. Couleurs distinctes de la courbe et du curseur.
+    var REP_PD = { a: { lettre: "A", coul: "#5fd6a8" }, b: { lettre: "B", coul: "#f08fb4" } };
+    // Abscisse d'un repère (mm) dans le repère du graphe (µm depuis l'origine de la trace).
+    function repX(v, orig) { return (v - orig) * 1000; }
+    function reperes(G, xa, xb, orig) {
+      var x = G.x, q, v, px, bord, sens;
+      for (q in REP_PD) {
+        v = CAP.rep[q];
+        if (v == null) continue;
+        px = REPERES_PD.pixel(repX(v, orig), { x0: G.x0, x1: G.x1, xa: xa, xb: xb });
+        x.strokeStyle = REP_PD[q].coul; x.fillStyle = REP_PD[q].coul; x.font = "bold 10px system-ui, sans-serif";
+        if (px < G.x0 || px > G.x1) {   // hors fenêtre : une flèche au bord, tournée de son côté, avec la lettre
+          bord = px < G.x0 ? G.x0 : G.x1; sens = px < G.x0 ? -1 : 1;
+          x.beginPath(); x.moveTo(bord + sens * 6, G.y1 + 2); x.lineTo(bord, G.y1 + 6); x.lineTo(bord + sens * 6, G.y1 + 10);
+          x.closePath(); x.fill();
+          x.textAlign = px < G.x0 ? "left" : "right";
+          x.fillText(REP_PD[q].lettre, bord + sens * 8, G.y1 + 10);
+          continue;
+        }
+        x.lineWidth = 1.4; x.globalAlpha = .9; x.beginPath(); x.moveTo(px + .5, G.y0); x.lineTo(px + .5, G.y1); x.stroke(); x.globalAlpha = 1;
+        x.textAlign = "left"; x.fillText(REP_PD[q].lettre, px + 2.5, G.y1 + 9);
+      }
+      x.lineWidth = 1;
+    }
+    // Repère pris par un appui à moins de 6 px de son trait (le plus proche des deux) ; axe en position (mm).
+    function repereSous(px, axe) {
+      var q, v, d, best = null, dmin = 6.5;
+      for (q in REP_PD) {
+        v = CAP.rep[q];
+        if (v == null) continue;
+        d = Math.abs(REPERES_PD.pixel(v, axe) - px);
+        if (d < dmin) { dmin = d; best = q; }
+      }
+      return best;
+    }
+    function majSuivre() { if (CAP.bSuivre) CAP.bSuivre.hidden = CAP.vueMil == null; }
+    function effacerReperes() {
+      CAP.rep = { a: null, b: null };
+      majReperes();
+    }
+    // Lecture au pied du panneau : « A → B : Δ = … µm », puis « intervalles : n » et « soit … µm par intervalle » ;
+    // rien tant qu'il n'y a pas deux repères (la ligne garde sa place, sinon le panneau change de hauteur sous le
+    // pointeur au deuxième clic et le graphe saute). Le champ des intervalles est gardé d'un repère à l'autre.
+    function majReperes() {
+      var l = REPERES_PD.lecture(CAP.rep.a, CAP.rep.b, CAP.repN);
+      if (CAP.bRep) CAP.bRep.hidden = CAP.rep.a == null && CAP.rep.b == null;
+      if (!CAP.lect) return;
+      CAP.lect.style.visibility = l ? "visible" : "hidden";
+      if (!l) return;
+      CAP.lectD.textContent = TRAD("A → B : Δ = {0} µm", [nb(l.course, 1)]);
+      CAP.lectP.textContent = TRAD("soit {0} µm par intervalle", [nb(l.par, 1)]);
+    }
     function tracePhotodiode() {
       var G = prepCv(), pd = CAP.pd, c = st.capteur;
       if (!G) return;
-      var fen = c.fen || 10, mil = c3Vu, demi = fen / 2000, xa = (mil - demi - (pd ? pd.origine : mil)) * 1000, xb = xa + fen;
+      // vue : centrée sur le chariot tant qu'elle le suit (CAP.vueMil null), sinon là où on l'a amenée
+      var fen = c.fen || 10, mil = CAP.vueMil != null ? CAP.vueMil : c3Vu, demi = fen / 2000, orig = pd ? pd.origine : mil;
+      var xa = (mil - demi - orig) * 1000, xb = xa + fen;
+      CAP.origine = orig; CAP.pdAxes = { xa: xa, xb: xb, orig: orig };
       axes(G, xa, xb, TRAD("déplacement du chariot (µm)"), 0, 2, TRAD("I / I moyen"));
       var x = G.x;
       x.strokeStyle = "#2c323b"; x.setLineDash([3, 3]); x.beginPath(); var ym = (G.y0 + G.y1) / 2; x.moveTo(G.x0, ym); x.lineTo(G.x1, ym); x.stroke(); x.setLineDash([]);
-      var xc = (G.x0 + G.x1) / 2; x.strokeStyle = "#e8c45a"; x.globalAlpha = .6; x.beginPath(); x.moveTo(xc + .5, G.y0); x.lineTo(xc + .5, G.y1); x.stroke(); x.globalAlpha = 1;
+      var xc = G.x0 + (c3Vu - (mil - demi)) / (2 * demi) * (G.x1 - G.x0);   // trait jaune : la position du chariot
+      if (xc >= G.x0 && xc <= G.x1) { x.strokeStyle = "#e8c45a"; x.globalAlpha = .6; x.beginPath(); x.moveTo(xc + .5, G.y0); x.lineTo(xc + .5, G.y1); x.stroke(); x.globalAlpha = 1; }
+      xc = (G.x0 + G.x1) / 2;
       if (!pd || !pd.bins.size) return;
       if (!(pd.I0 > 0)) { x.fillStyle = "#7f8996"; x.textAlign = "center"; x.fillText(TRAD("pas de lumière sur la photodiode"), xc, (G.y0 + G.y1) / 2); return; }
       var kA = Math.ceil((mil - demi) * 1e5), kB = Math.floor((mil + demi) * 1e5), nb = kB - kA + 1, w = G.x1 - G.x0;
       function Y(v) { return G.y0 - clamp(v / 2, 0, 1) * (G.y0 - G.y1); }
       function X(k) { return G.x0 + (k - kA) / Math.max(1, nb - 1) * w; }
-      x.strokeStyle = "#9fb4ff"; x.lineWidth = 1.1;
+      x.strokeStyle = "#9fb4ff"; x.fillStyle = "#9fb4ff"; x.lineWidth = 1.1;
       if (nb <= 8 * w) {   // assez peu de points : la courbe elle-même
-        x.beginPath(); var dans = false;
+        // Seules deux positions voisines (10 nm) sont reliées : jamais de segment sur une position non calculée. Un
+        // point calculé sans voisin (chariotage rapide, en attendant que `completerPD` remplisse) est dessiné seul.
+        x.beginPath(); var avant = null;
         for (var k = kA; k <= kB; k++) {
           var v = pd.bins.get(k);
-          if (v == null) { dans = false; continue; }
-          if (dans) x.lineTo(X(k), Y(v)); else x.moveTo(X(k), Y(v));
-          dans = true;
+          if (v == null) { avant = null; continue; }
+          if (avant != null) x.lineTo(X(k), Y(v));
+          else { x.moveTo(X(k), Y(v)); if (!pd.bins.has(k + 1)) x.fillRect(X(k) - 1, Y(v) - 1, 2, 2); }
+          avant = v;
         }
         x.stroke();
       } else {             // sinon, l'enveloppe colonne par colonne (min, max), comme un oscilloscope
@@ -3271,32 +3435,73 @@
           if (vv < mn[cc]) mn[cc] = vv; if (vv > mxx[cc]) mxx[cc] = vv;
         }
         x.beginPath();
-        for (var q = 0; q < cols; q++) if (mxx[q] > -Infinity) { x.moveTo(G.x0 + q + .5, Y(mn[q]) + .5); x.lineTo(G.x0 + q + .5, Y(mxx[q]) - .5); }
+        for (var q2 = 0; q2 < cols; q2++) if (mxx[q2] > -Infinity) { x.moveTo(G.x0 + q2 + .5, Y(mn[q2]) + .5); x.lineTo(G.x0 + q2 + .5, Y(mxx[q2]) - .5); }
         x.stroke();
       }
     }
     // Photodiode : à chaque image, l'éclairement aux positions du chariot parcourues depuis l'image précédente, une
-    // tous les 10 nm (30 points par frange), calculé sur la passe de l'image précédente décalée de δ (au plus 3000
-    // points par image : au-delà, un point sur plusieurs). Trace effacée quand autre chose que C₃ change.
+    // tous les 10 nm (30 points par frange), calculé sur la passe de l'image précédente décalée de δ. Budget en TEMPS :
+    // BUDGET_PD_MS par image, converti en nombre d'évaluations par leur coût mesuré (`pd.cout`, µs ; une évaluation
+    // coûte deux fois plus en lumière blanche qu'au sodium, et un plafond fixe en nombre faisait ramer l'image). Au-delà
+    // (chariotage rapide), un point sur plusieurs, sur un peigne absolu de positions,
+    // et l'intervalle parcouru est noté dans `pd.trous` ; le budget que le chariotage laisse libre (chariot lent ou
+    // arrêté) sert à calculer les positions manquantes (`completerPD`), au plus près de la fenêtre affichée d'abord.
+    // La courbe finit donc toujours calculée en chaque position, jamais interpolée. Trace et repères effacés quand
+    // autre chose que C₃ change.
+    var BUDGET_PD_MS = 5, BUDGET_PD_MAX = 3000;
+    function budgetPD(pd) { return Math.max(50, Math.min(BUDGET_PD_MAX, Math.floor(BUDGET_PD_MS * 1000 / pd.cout))); }
+    function mesurerPD(pd, n, t0) { if (n >= 20) pd.cout = 0.7 * pd.cout + 0.3 * Math.max(1, (maintenant() - t0) * 1000 / n); }
+    // Complète l'intervalle noté le plus proche de la position kc (pas de 10 nm), par un morceau d'au plus `budget`
+    // positions pris du côté de kc, sur une passe faite au milieu du morceau (même précision qu'un chariotage lent :
+    // δ d'au plus 15 µm). Renvoie le nombre d'évaluations faites.
+    function completerPD(pd, c, budget, kc) {
+      var i, j = -1, dmin = Infinity;
+      for (i = 0; i < pd.trous.length; i++) {
+        var t = pd.trous[i], d = kc < t[0] ? t[0] - kc : kc > t[1] ? kc - t[1] : 0;
+        if (d < dmin) { dmin = d; j = i; }
+      }
+      if (j < 0) return 0;
+      var T = pd.trous[j], a, b;
+      if (T[1] - T[0] + 1 <= budget) { a = T[0]; b = T[1]; pd.trous.splice(j, 1); }
+      else if (kc - T[0] <= T[1] - kc) { a = T[0]; b = T[0] + budget - 1; T[0] = b + 1; }
+      else { b = T[1]; a = T[1] - budget + 1; T[1] = a - 1; }
+      var km = Math.round((a + b) / 2), prep = passeCapteur(configOptique(st, km * 1e-5), CO, { K: 24 }), n = 0, t0 = maintenant();
+      for (var k = a; k <= b; k++) {
+        if (pd.bins.has(k)) continue;
+        var w = photodiode(prep, CO, c.x, c.y, (k - km) * 1e-5 * pd.pente);
+        pd.bins.set(k, w[0] / pd.I0); n++;
+      }
+      mesurerPD(pd, n, t0);
+      return n;
+    }
     function suivrePhotodiode() {
       var c = st.capteur, cfg = configOptique(st, c3Vu);
       var sig = JSON.stringify(configOptique(st, st.cache.Rc)) + c.x.toFixed(6) + c.y.toFixed(6);
       var pd = CAP.pd;
       if (!pd || pd.sig !== sig) {
         var prep = passeCapteur(cfg, CO, { K: 24 }), v = photodiode(prep, CO, c.x, c.y, 0);
-        pd = CAP.pd = { sig: sig, bins: new Map(), origine: c3Vu, I0: v[1], prev: { c3: c3Vu, prep: prep, c0: CO.pointSource(cfg, {}, 0, 0).c0 } };
+        pd = CAP.pd = { sig: sig, bins: new Map(), origine: c3Vu, I0: v[1], pasMax: 1, trous: [], pente: 0, cout: 30, prev: { c3: c3Vu, prep: prep, c0: CO.pointSource(cfg, {}, 0, 0).c0 } };
         if (v[1] > 0) pd.bins.set(Math.round(c3Vu * 1e5), v[0] / v[1]);
+        effacerReperes();
         CAP.tDessin = 0; return;
       }
-      if (c3Vu === pd.prev.c3) return;
-      var c0 = CO.pointSource(cfg, {}, 0, 0).c0, pr = pd.prev, pente = (c0 - pr.c0) / (c3Vu - pr.c3);
-      var k0 = Math.round(pr.c3 * 1e5), k1 = Math.round(c3Vu * 1e5), sg = k1 > k0 ? 1 : -1, nb = Math.abs(k1 - k0), pas = Math.max(1, Math.ceil(nb / 3000));
-      if (pd.I0 > 0) for (var i = pas; i <= nb; i += pas) {
-        var k = k0 + sg * i, w = photodiode(pr.prep, CO, c.x, c.y, (k * 1e-5 - pr.c3) * pente);
-        pd.bins.set(k, w[0] / pd.I0);
+      if (!(pd.I0 > 0)) return;
+      var budget = budgetPD(pd), reste = budget, kc = Math.round(c3Vu * 1e5);
+      if (c3Vu !== pd.prev.c3) {
+        var c0 = CO.pointSource(cfg, {}, 0, 0).c0, pr = pd.prev, pente = (c0 - pr.c0) / (c3Vu - pr.c3);
+        var k0 = Math.round(pr.c3 * 1e5), k1 = kc, pg = peignePD(k0, k1, budget), t0 = maintenant();
+        if (pg.pas > pd.pasMax) pd.pasMax = pg.pas;
+        for (var k = pg.premier; pg.sg > 0 ? k <= k1 : k >= k1; k += pg.sg * pg.pas) {
+          var w = photodiode(pr.prep, CO, c.x, c.y, (k * 1e-5 - pr.c3) * pente);
+          pd.bins.set(k, w[0] / pd.I0); reste--;
+        }
+        mesurerPD(pd, budget - reste, t0);
+        if (pg.pas > 1) pd.trous.push([Math.min(k0, k1), Math.max(k0, k1)]);
+        pd.pente = pente;
+        pd.prev = { c3: c3Vu, prep: passeCapteur(cfg, CO, { K: 24 }), c0: c0 };
+        CAP.tDessin = 0;
       }
-      pd.prev = { c3: c3Vu, prep: passeCapteur(cfg, CO, { K: 24 }), c0: c0 };
-      CAP.tDessin = 0;
+      if (pd.trous.length && reste > budget / 10) { completerPD(pd, c, reste, CAP.vueMil != null ? Math.round(CAP.vueMil * 1e5) : kc); CAP.tDessin = 0; }
     }
     // Barrette, fibre : calcul rapide pendant les gestes (au plus toutes les 120 ms), puis un calcul fin au repos.
     function suivreCapteur() {
