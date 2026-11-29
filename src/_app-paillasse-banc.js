@@ -4711,7 +4711,15 @@
     // graphe = resserrer ou élargir la fenêtre autour du pointeur, export CSV des valeurs calculées. Les petits dessins
     // (`majCourbe`, `courbePhoto`, `majSpec`) donnent leurs données par `donnerGrand` : un seul calcul. La fenêtre vit hors
     // de l'état (ni sauvée, ni annulée). Ouvert quand on pose un capteur ; × le ferme sans retirer le capteur.
-    var GR = { pan: K.panneau("pl-capteur", TRAD("Capteur"), { libre: true }), data: null, fen: null, px: null, type: null, veut: false, geo: null };
+    var GR = { pan: K.panneau("pl-capteur", TRAD("Capteur"), { libre: true }), data: null, fen: null, px: null, type: null, veut: false, geo: null, rep: null, repType: null };
+    // Repères A et B de la courbe du capteur posé (P.reperes de la coque, comme au Michelson) : même geste pour la
+    // barrette et le spectre — un clic POSE (A, puis B), la prise d'un trait le fait GLISSER, un glisser ailleurs
+    // déplace la vue. L'axe est celui du graphe (`D.x`) ; l'unité de lecture et ses décimales changent d'un capteur à
+    // l'autre, et une courbe d'un autre capteur efface les repères. `sans` : pas de repères du tout — la photodiode du
+    // banc trace U(θ) (loi de Malus), où deux traits n'apprennent rien : ni pose, ni pied, mais le glisser déplace
+    // toujours la vue (la molette, elle, y resserre la fenêtre comme ailleurs).
+    var REP_GR = { barr: { unite: " mm", dec: 3 }, photo: { unite: "°", dec: 1, sans: true }, fibre: { unite: " nm", dec: 2 } };
+    var debutGrand = null;
     (function () {
       GR.pan.el.classList.add("pl-cap-grand", "bc-capteur");
       // Deux places : ANCRÉ sous l'écran, à sa largeur (défaut : on lit la courbe en regardant l'image), ou FLOTTANT sur toute la
@@ -4742,17 +4750,60 @@
         if (!K.exporterCsv(o.nom, o.entetes, o.lignes)) GR.bCsv.title = TRAD("Export impossible dans ce navigateur.");
       }, "pl-btn-p");
       GR.bCsv.title = TRAD("Les valeurs calculées de la courbe, en fichier .csv à lire avec Python (point décimal, séparateur virgule).");
+      GR.rep = K.reperes({
+        unite: " nm", dec: 2,
+        val: function (px) { return valeurGrande(px); },
+        px: function (v) { return pixelGrand(v); },
+        limites: function () { return GR.data && GR.data.plein ? GR.data.plein : [-Infinity, Infinity]; },
+        debut: function () { debutGrand = vueGrande().slice(); },
+        deplacer: function (dpx) { deplacerGrand(dpx); }
+      });
+      GR.rep.ecoute.push(function () { tracerGrand(); });
+      var pr = K.piedReperes(GR.pied, GR.rep);
+      GR.bRep = pr.bouton; GR.lect = pr.ligne; GR.lectD = pr.d; GR.lectIn = pr.input; GR.lectP = pr.par;
       GR.note = el("span", "pl-cap-n", GR.pied, "");
       GR.pan.surBascule = function (ouv) { if (ouv) { if (COURBE) majCourbe(); if (PHOTO) majPhoto(); if (GSPEC) majSpec(); tracerGrand(); } };
       GR.svg.addEventListener("pointermove", function (ev) { GR.px = ev.clientX - GR.svg.getBoundingClientRect().left; tracerGrand(); });
       GR.svg.addEventListener("pointerleave", function () { GR.px = null; tracerGrand(); });
+      // repères et déplacement de la vue : le geste de la coque, sur la zone tracée du graphe
+      GR.svg.addEventListener("pointerdown", function (ev) {
+        if (!GR.geo || !GR.rep) return;
+        GR.rep.geste(ev, GR.svg.getBoundingClientRect(), GR.geo.x0, GR.geo.x1);
+      });
+      GR.svg.setAttribute("data-a3", TRAD("<b>Courbe du capteur</b> — clic : poser un repère (A, puis B) · glisser un repère : le déplacer · glisser ailleurs : déplacer la vue · molette : zoom"));
       // molette sur le graphe (coque : pas accumulés) : un cran = ×1,4 sur la largeur de la fenêtre, vers le haut = resserrer
       // (fige: false : le zoom du graphe ne vaut que sur le graphe, pas une seconde après l'avoir quitté)
       var MOL_GRAND = function (k, ev) { for (var n = Math.abs(k); n > 0; n--) molGrand(k > 0 ? -1 : 1, ev); };
       MOL_GRAND.fige = false;
       K.cibleMolette(function (t) { return t && GR.svg.contains(t) ? MOL_GRAND : null; });
     })();
-    function donnerGrand(d) { GR.data = d; tracerGrand(); }
+    function donnerGrand(d) {
+      GR.data = d;
+      var t = d && d.type;
+      if (t && t !== GR.repType) {      // autre capteur : son unité de lecture, ses repères ou pas, et plus de repères posés
+        var rg = REP_GR[t];
+        GR.repType = t;
+        if (rg) { GR.rep.o.unite = rg.unite; GR.rep.o.dec = rg.dec; }
+        GR.rep.actif(!(rg && rg.sans));      // efface les repères posés, redessine et met le pied à jour
+        return;
+      }
+      tracerGrand();
+    }
+    // Vue affichée du grand graphe : la fenêtre choisie, ou tout ce que le capteur peut montrer.
+    function vueGrande() { var D = GR.data; return GR.fen || (D && D.plein) || [0, 1]; }
+    function valeurGrande(px) { var g = GR.geo, f = vueGrande(); return g ? f[0] + (px - g.x0) / Math.max(1e-9, g.x1 - g.x0) * (f[1] - f[0]) : f[0]; }
+    function pixelGrand(v) { var g = GR.geo, f = vueGrande(); return g ? g.x0 + (v - f[0]) / Math.max(1e-9, f[1] - f[0]) * (g.x1 - g.x0) : -1e6; }
+    // Glisser sur le graphe : la vue suit le doigt, bornée à ce que le capteur peut montrer (une vue déjà entière ne
+    // bouge pas). Même geste que la molette, mais dans les deux sens.
+    function deplacerGrand(dpx) {
+      var D = GR.data, f = debutGrand;
+      if (!D || D.vide || !D.plein || !f) return;
+      var pw = D.plein[1] - D.plein[0], w = f[1] - f[0];
+      if (!(w > 0) || w >= pw - 1e-9) return;
+      var a = clamp(f[0] - dpx / Math.max(1, GR.geo.x1 - GR.geo.x0) * w, D.plein[0], D.plein[1] - w);
+      GR.fen = [a, a + w];
+      tracerGrand();
+    }
     function csvGrand() { var c = GR.data && GR.data.csv; return c && c.lignes.length ? c : null; }
     function molGrand(sg, ev) {
       var D = GR.data, G = GR.geo;
@@ -4771,7 +4822,7 @@
       if (!GR.pan.ouvert()) return;
       var S = GR.svg, D = GR.data, rc = S.getBoundingClientRect ? S.getBoundingClientRect() : null, W = Math.round(rc && rc.width ? rc.width : 640), H = Math.round(rc && rc.height ? rc.height : 240);
       S.innerHTML = ""; S.setAttribute("viewBox", "0 0 " + W + " " + H);
-      GR.note.textContent = D && D.note || "";
+      GR.note.textContent = D && D.note ? D.note + TRAD(" Clic : poser un repère (A, puis B) ; glisser un repère : le déplacer ; glisser ailleurs : déplacer la vue.") : "";
       if (!D || D.vide || !D.x) { svg("text", { x: W / 2, y: H / 2, "text-anchor": "middle", fill: "#7f8996", "font-size": 12 }, S).textContent = D && D.vide ? D.vide : "…"; GR.geo = null; return; }
       if (GR.fen && (GR.fen[0] < D.plein[0] - 1e-9 || GR.fen[1] > D.plein[1] + 1e-9)) GR.fen = null;
       var x0 = 62, x1 = W - 10, y1 = 12, y0 = H - 36, f = GR.fen || D.plein, a = f[0], b = f[1], i;
@@ -4820,6 +4871,20 @@
         svg("rect", { x: q(bx), y: y1, width: q(bw), height: 17, fill: "rgba(13,16,19,.88)" }, S);
         svg("text", { x: q(bx + 5), y: y1 + 12, fill: "#e8c45a", "font-size": 11.5, "font-family": "system-ui, sans-serif" }, S).textContent = t;
       }
+      // repères A et B, en dernier : leurs lettres restent lisibles quand la lecture du pointeur passe dessus. Hors de
+      // la fenêtre, une flèche au bord, de son côté.
+      GR.rep.marques(x0, x1).forEach(function (m) {
+        var LT = { fill: m.coul, "font-size": 10.5, "font-weight": "bold", "font-family": "system-ui, sans-serif" };
+        if (m.hors) {
+          var bx2 = m.hors < 0 ? x0 : x1;
+          svg("path", { d: "M" + q(bx2 + m.hors * 6) + " " + y1 + "L" + q(bx2) + " " + (y1 + 5) + "L" + q(bx2 + m.hors * 6) + " " + (y1 + 5) + "Z", fill: m.coul, stroke: "none" }, S);
+          LT.x = q(bx2 + m.hors * 8); LT.y = y1 + 15; LT["text-anchor"] = m.hors < 0 ? "start" : "end";
+        } else {
+          svg("path", { d: "M" + q(m.px) + " " + y0 + "V" + y1, stroke: m.coul, "stroke-width": 1.4, "stroke-opacity": 0.9, fill: "none" }, S);
+          LT.x = q(m.px + 3.5); LT.y = y1 + 11;
+        }
+        svg("text", LT, S).textContent = m.lettre;
+      });
     }
     function fmtLum(L) {
       if (L >= 1e4 || L < 0.01) { var e = Math.floor(Math.log10(L)), m = L / Math.pow(10, e); if (m >= 9.95) { m = 1; e++; }

@@ -1769,26 +1769,6 @@
   ];
   CONFIGS.forEach(function (c) { if (c.manip) c.nom = nomEtape(c.id); });
 
-  // Repères A et B posés sur la courbe de la photodiode : cycle des clics, lecture de la course entre eux et de la
-  // course par intervalle, conversion entre une position du chariot (mm) et un pixel du graphe. Sans DOM : l'interface
-  // seule s'en sert, les tests les lisent ici.
-  var REPERES_PD = {
-    // Cycle des clics, {a, b} → {a, b} : le premier pose A, le deuxième B, le troisième repart de A (B effacé).
-    cycle: function (rep, v) {
-      rep = rep || {};
-      if (rep.a == null || rep.b != null) return { a: v, b: null };
-      return { a: rep.a, b: v };
-    },
-    // Course |B − A| et course par intervalle, en µm au dixième ; null tant qu'il manque un repère.
-    lecture: function (a, b, n) {
-      if (a == null || b == null || !isFinite(a) || !isFinite(b)) return null;
-      var m = Math.max(1, Math.round(n || 1)), d = Math.abs(b - a) * 1000;
-      return { course: Math.round(d * 10) / 10, par: Math.round(d * 10 / m) / 10, n: m };
-    },
-    // Abscisse (mm) d'un pixel du graphe, et l'inverse ; axe = { x0, x1 } (marges en px), { xa, xb } (bornes en mm).
-    position: function (px, axe) { return axe.xa + (px - axe.x0) / Math.max(1e-9, axe.x1 - axe.x0) * (axe.xb - axe.xa); },
-    pixel: function (v, axe) { return axe.x0 + (v - axe.xa) / Math.max(1e-9, axe.xb - axe.xa) * (axe.x1 - axe.x0); }
-  };
   var Michelson = {
     CONFIGS: CONFIGS, MANIPS: MANIPS, viser: viser, compApeuPres: compApeuPres,
     ARM: ARM, KC: KC, KA: KA, KB: KB, LAMPES: LAMPES, FORMES: FORMES, ELEMENTS: ELEMENTS, W_VUE: W_VUE,
@@ -1804,7 +1784,6 @@
     modeAcc: modeAcc, accommodation: accommodation, accPour: accPour, accommoder: accommoder,
     L_BARRETTE: L_BARRETTE, CAPTEURS: CAPTEURS, capteurs: capteurs, ETAPES: ETAPES, indice: indice, cible: cible, atteinte: atteinte,
     SEUILS: SEUILS, niveauReglage: niveauReglage, voie: voie, figureDe: figureDe, GESTES: GESTES,
-    REPERES_PD: REPERES_PD,
     appliquerGeste: appliquerGeste, zSource: zSource, migrerEtapes: migrerEtapes
   };
   if (typeof module !== "undefined" && module.exports) { module.exports = { Michelson: Michelson }; return; }
@@ -3040,7 +3019,8 @@
     // ---- affichage du capteur : panneau flottant, gardé à côté du cahier ----
     // `rep` : les deux repères A et B de la courbe de la photodiode, en positions ABSOLUES du chariot (mm, même grandeur
     // que c3Vu) — hors de l'état, comme `pd` : une pose n'est ni sauvée ni annulée par Ctrl+Z.
-    var CAP = { sale: true, fin: false, t: 0, pd: null, echelle: 0, tDessin: 0, donnees: null, rep: { a: null, b: null }, repN: 1, vueMil: null };
+    var CAP = { sale: true, fin: false, t: 0, pd: null, echelle: 0, tDessin: 0, donnees: null, rep: null, vueMil: null };
+    var REP_CAP = { photodiode: { unite: " µm", dec: 1, ech: 1000 }, fibre: { unite: " nm", dec: 2, ech: 1 }, barrette: { unite: " mm", dec: 3, ech: 1 } };
     CAP.panneau = K.panneau("pl-capteur", TRAD("Capteur"), { libre: true });
     (function () {
       var C = CAP.panneau.corps;
@@ -3082,41 +3062,14 @@
       // curseur de lecture : le pointeur sur le graphe donne l'abscisse
       CAP.cv.addEventListener("pointermove", function (ev) { CAP.px = ev.clientX - CAP.cv.getBoundingClientRect().left; CAP.redessiner(); });
       CAP.cv.addEventListener("pointerleave", function () { CAP.px = null; CAP.redessiner(); });
-      // repères de la courbe de la photodiode : un clic POSE (A, puis B), la prise d'un repère à moins de 6 px de son
-      // trait le fait GLISSER. La position est celle du chariot (mm), lue sur l'axe du graphe : elle ne bouge pas quand
-      // la fenêtre glisse.
+      // repères de la courbe du capteur posé (les trois : photodiode, fibre, barrette) : le geste est celui de la
+      // coque (P.reperes) — un clic POSE (A, puis B), la prise d'un trait le fait GLISSER, un glisser ailleurs déplace
+      // la vue. L'axe et le déplacement de la vue sont ceux du capteur, décrits par `nouveauxReperes`.
       CAP.cv.addEventListener("pointerdown", function (ev) {
-        var c = st.capteur, A = CAP.axe;
-        if (!A || !c || c.type !== "photodiode" || (ev.button || 0) !== 0) return;
-        var ref = CAP.cv.getBoundingClientRect(), px = ev.clientX - ref.left;
-        if (px < A.G.x0 - 4 || px > A.G.x1 + 4) return;
-        // bornes du graphe en position du chariot (mm), comme les repères : l'axe est en µm depuis l'origine de la trace
-        var axe = { x0: A.G.x0, x1: A.G.x1, xa: CAP.origine + A.xa / 1000, xb: CAP.origine + A.xb / 1000 };
-        var pris = repereSous(px, axe), x0 = px, bouge = false, mil0 = (axe.xa + axe.xb) / 2;
-        function bouger(e) {
-          var p = e.clientX - ref.left;
-          if (!bouge && Math.abs(p - x0) < 2) return;
-          bouge = true;
-          if (!pris) {   // glisser ailleurs : la vue se déplace et cesse de suivre le chariot
-            CAP.vueMil = mil0 - (p - x0) / Math.max(1, axe.x1 - axe.x0) * (axe.xb - axe.xa);
-            majSuivre(); CAP.tDessin = 0; CAP.redessiner(); return;
-          }
-          CAP.rep[pris] = clamp(REPERES_PD.position(p, axe), Math.min(axe.xa, axe.xb), Math.max(axe.xa, axe.xb));
-          majReperes(); CAP.redessiner();
-        }
-        function lacher() {
-          root.removeEventListener("pointermove", bouger); root.removeEventListener("pointerup", lacher); root.removeEventListener("pointercancel", annuler);
-          if (bouge || pris) return;                       // glisser un repère, ou le saisir sans bouger : rien de plus
-          CAP.rep = REPERES_PD.cycle(CAP.rep, REPERES_PD.position(x0, axe));
-          majReperes(); CAP.px = x0; CAP.redessiner();
-        }
-        function annuler() {                               // geste pris par le navigateur : ni pose ni glisser
-          root.removeEventListener("pointermove", bouger); root.removeEventListener("pointerup", lacher); root.removeEventListener("pointercancel", annuler);
-        }
-        if (pris) ev.preventDefault();
-        root.addEventListener("pointermove", bouger); root.addEventListener("pointerup", lacher); root.addEventListener("pointercancel", annuler);
+        if (!CAP.axe || !CAP.rep || !st.capteur) return;
+        CAP.rep.geste(ev, CAP.cv.getBoundingClientRect(), CAP.axe.G.x0, CAP.axe.G.x1);
       });
-      CAP.cv.setAttribute("data-a3", TRAD("<b>Courbe de la photodiode</b> — clic : poser un repère (A, puis B) · glisser un repère : le déplacer · glisser ailleurs : déplacer la vue · molette : zoom"));
+      CAP.cv.setAttribute("data-a3", TRAD("<b>Courbe du capteur</b> — clic : poser un repère (A, puis B) · glisser un repère : le déplacer · glisser ailleurs : déplacer la vue · molette : zoom"));
     })();
     function fenBarrette() { var c = st.capteur, Lm = capteurs(st).L * 1000; return c && c.zb && c.zb[1] <= Lm + 1e-9 ? c.zb : [0, Lm]; }
     CAP.redessiner = function () {
@@ -3146,7 +3099,7 @@
     CAP.nouveau = function () {
       CAP.type = st.capteur ? st.capteur.type : null;
       CAP.pd = null; CAP.echelle = 0; CAP.donnees = null; CAP.fenDonnees = null; CAP.sale = true; CAP.fin = false; CAP.tDessin = 0;
-      CAP.rep = { a: null, b: null }; CAP.repN = 1; CAP.vueMil = null; CAP.bSuivre = null;
+      nouveauxReperes(); CAP.vueMil = null; CAP.bSuivre = null;
       CAP.lect = CAP.lectD = CAP.lectP = CAP.lectIn = CAP.bRep = null; CAP.pdAxes = null;
       var c = st.capteur, ouvert = !!c && vue(st) === "ecran";
       if (c) CAP.titre.textContent = NOMS_CAPTEUR[c.type];
@@ -3160,37 +3113,20 @@
         CAP.bSuivre = K.bouton(CAP.pied, TRAD("Suivre le chariot"), function () { CAP.vueMil = null; majSuivre(); CAP.tDessin = 0; }, "pl-btn-p");
         CAP.bSuivre.title = TRAD("Recentre la vue sur la position du chariot, et la fait de nouveau suivre le chariotage.");
         majSuivre();
-        CAP.bRep = K.bouton(CAP.pied, TRAD("Effacer les repères"), function () { effacerReperes(); CAP.tDessin = 0; }, "pl-btn-p");
-        CAP.bRep.title = TRAD("Retire les deux repères A et B de la courbe ; la trace reste.");
-        // les repères se lisent ici : course de A à B, et course par intervalle pour le nombre d'intervalles saisi
-        CAP.lect = el("div", "pl-cap-n", CAP.pied);
-        CAP.lect.style.cssText = "flex:1 1 100%;display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;color:#d7dde4;font-size:11.5px;font-variant-numeric:tabular-nums;margin-top:2px";
-        CAP.lectD = el("span", "", CAP.lect);
-        el("span", "", CAP.lect, TRAD("intervalles :"));
-        CAP.lectIn = el("input", "", CAP.lect);
-        CAP.lectIn.type = "number"; CAP.lectIn.min = "1"; CAP.lectIn.step = "1"; CAP.lectIn.value = String(CAP.repN);
-        CAP.lectIn.setAttribute("aria-label", TRAD("intervalles :"));
-        CAP.lectIn.style.cssText = "width:52px;padding:1px 4px;background:#0f1215;color:#d7dde4;border:1px solid #2c323b;border-radius:4px;font:inherit";
-        CAP.lectIn.addEventListener("input", function () {
-          var v = parseInt(String(CAP.lectIn.value).replace(/[^0-9]/g, ""), 10);
-          if (v >= 1) { CAP.repN = v; majReperes(); }
-        });
-        CAP.lectIn.addEventListener("change", function () {
-          CAP.repN = Math.max(1, Math.round(+CAP.lectIn.value || 1)); CAP.lectIn.value = String(CAP.repN); majReperes();
-        });
-        CAP.lectP = el("span", "", CAP.lect);
-        majReperes();
+        piedReperes();
         el("span", "pl-cap-n", CAP.pied, TRAD("Charioter : l'éclairement s'inscrit selon le déplacement du chariot. Molette sur le graphe : zoom ; glisser : déplacer la vue. Clic : poser un repère (A, puis B) ; glisser un repère : le déplacer."));
       } else if (c.type === "fibre") {
         K.bouton(CAP.pied, TRAD("Fenêtre de la lampe"), function () { c.fen = null; CAP.sale = true; K.modifie(); }, "pl-btn-p");
         K.bouton(CAP.pied, TRAD("Tout le visible"), function () { c.fen = [380, 720]; c.fenLampe = st.lampe + "|" + (st.filtre || ""); CAP.sale = true; K.modifie(); }, "pl-btn-p");
         boutonReel(c);
-        el("span", "pl-cap-n", CAP.pied, TRAD("Molette sur le spectre : zoomer autour du pointeur. {0}.{1}", [majuscule(capteurs(st).fibre),
+        piedReperes();
+        el("span", "pl-cap-n", CAP.pied, TRAD("Molette sur le spectre : zoomer autour du pointeur. Glisser : déplacer la fenêtre. Clic : poser un repère (A, puis B) ; glisser un repère : le déplacer. {0}.{1}", [majuscule(capteurs(st).fibre),
           (st.capReels ? TRAD(" Le spectromètre parfait (résolution 0,02 nm, fibre de 50 µm) sépare le doublet du sodium (0,6 nm), que celui-ci ne résout pas.") : "")]));
       } else {
         K.bouton(CAP.pied, TRAD("Barrette entière"), function () { c.zb = null; CAP.sale = true; CAP.donnees = null; K.modifie(); }, "pl-btn-p");
         boutonReel(c);
-        el("span", "pl-cap-n", CAP.pied, TRAD("{0}.{1} Molette sur le profil : zoomer autour du pointeur, qui donne la position. Molette sur la barrette (écran) : la tourner.", [majuscule(capteurs(st).barrette),
+        piedReperes();
+        el("span", "pl-cap-n", CAP.pied, TRAD("{0}.{1} Molette sur le profil : zoomer autour du pointeur, qui donne la position. Glisser : déplacer la fenêtre. Clic : poser un repère (A, puis B) ; glisser un repère : le déplacer. Molette sur la barrette (écran) : la tourner.", [majuscule(capteurs(st).barrette),
           (st.capReels ? TRAD(" La barrette parfaite est bien plus longue (15 cm au lieu de 2,9 cm) : elle couvre beaucoup plus d'anneaux.") : "")]));
       }
       var bx = K.bouton(CAP.pied, TRAD("Exporter (CSV)"), function () {
@@ -3302,7 +3238,7 @@
       x.globalAlpha = 1; x.strokeStyle = "#e8ecef"; x.lineWidth = 1.2; x.beginPath();
       for (i = 0; i < n; i++) { var yy = G.y0 - Math.min(1, d[3 * i + 1] / E) * (G.y0 - G.y1), xx = G.x0 + (i + .5) * dx; if (i) x.lineTo(xx, yy); else x.moveTo(xx, yy); }
       x.stroke();
-      curseur(" mm", 2);
+      curseur(" mm", 2); reperes();
     }
     // Trait vertical sous le pointeur et son abscisse, au chiffre près d'un dixième de graduation.
     function curseur(unite, plus) {
@@ -3316,7 +3252,7 @@
       x.fillStyle = "rgba(13,16,19,.85)"; x.fillRect(bx, A.G.y1, w, 16);
       x.fillStyle = "#e8c45a"; x.textAlign = "left"; x.fillText(t, bx + 4, A.G.y1 + 12);
     }
-    function dessinerSpectre() { traceSpectre(); curseur(" nm", 2); }
+    function dessinerSpectre() { traceSpectre(); curseur(" nm", 2); reperes(); }
     function traceSpectre() {
       var G = prepCv(), d = CAP.donnees, f = fenetre();
       if (!G) return;
@@ -3337,62 +3273,86 @@
     }
     // La courbe, le curseur du pointeur, puis les repères : dessinés en dernier, leurs lettres restent lisibles quand
     // l'étiquette du curseur passe sur un trait.
-    function dessinerPhotodiode() {
-      tracePhotodiode(); curseur(" µm", 1);
-      if (CAP.pdAxes && CAP.axe) reperes(CAP.axe.G, CAP.pdAxes.xa, CAP.pdAxes.xb, CAP.pdAxes.orig);
-    }
-    // Repères A et B : deux traits verticaux pleins à l'abscisse du chariot, une lettre en haut ; un repère hors de la
-    // fenêtre affichée se signale par une flèche au bord, de son côté. Couleurs distinctes de la courbe et du curseur.
-    var REP_PD = { a: { lettre: "A", coul: "#5fd6a8" }, b: { lettre: "B", coul: "#f08fb4" } };
-    // Abscisse d'un repère (mm) dans le repère du graphe (µm depuis l'origine de la trace).
-    function repX(v, orig) { return (v - orig) * 1000; }
-    function reperes(G, xa, xb, orig) {
-      var x = G.x, q, v, px, bord, sens;
-      for (q in REP_PD) {
-        v = CAP.rep[q];
-        if (v == null) continue;
-        px = REPERES_PD.pixel(repX(v, orig), { x0: G.x0, x1: G.x1, xa: xa, xb: xb });
-        x.strokeStyle = REP_PD[q].coul; x.fillStyle = REP_PD[q].coul; x.font = "bold 10px system-ui, sans-serif";
-        if (px < G.x0 || px > G.x1) {   // hors fenêtre : une flèche au bord, tournée de son côté, avec la lettre
-          bord = px < G.x0 ? G.x0 : G.x1; sens = px < G.x0 ? -1 : 1;
-          x.beginPath(); x.moveTo(bord + sens * 6, G.y1 + 2); x.lineTo(bord, G.y1 + 6); x.lineTo(bord + sens * 6, G.y1 + 10);
+    function dessinerPhotodiode() { tracePhotodiode(); curseur(" µm", 1); reperes(); }
+    // Repères A et B (P.reperes de la coque) : traits verticaux pleins à leur abscisse, lettre en bas ; un repère hors
+    // de la fenêtre affichée se signale par une flèche au bord, de son côté. Couleurs distinctes de la courbe et du
+    // curseur.
+    function reperes() {
+      var A = CAP.axe;
+      if (!A || !CAP.rep) return;
+      var x = A.G.x;
+      CAP.rep.marques(A.G.x0, A.G.x1).forEach(function (m) {
+        x.strokeStyle = m.coul; x.fillStyle = m.coul; x.font = "bold 10px system-ui, sans-serif";
+        if (m.hors) {
+          var bord = m.hors < 0 ? A.G.x0 : A.G.x1;
+          x.beginPath(); x.moveTo(bord + m.hors * 6, A.G.y1 + 2); x.lineTo(bord, A.G.y1 + 6); x.lineTo(bord + m.hors * 6, A.G.y1 + 10);
           x.closePath(); x.fill();
-          x.textAlign = px < G.x0 ? "left" : "right";
-          x.fillText(REP_PD[q].lettre, bord + sens * 8, G.y1 + 10);
-          continue;
+          x.textAlign = m.hors < 0 ? "left" : "right";
+          x.fillText(m.lettre, bord + m.hors * 8, A.G.y1 + 10);
+          return;
         }
-        x.lineWidth = 1.4; x.globalAlpha = .9; x.beginPath(); x.moveTo(px + .5, G.y0); x.lineTo(px + .5, G.y1); x.stroke(); x.globalAlpha = 1;
-        x.textAlign = "left"; x.fillText(REP_PD[q].lettre, px + 2.5, G.y1 + 9);
-      }
+        x.lineWidth = 1.4; x.globalAlpha = .9; x.beginPath(); x.moveTo(m.px + .5, A.G.y0); x.lineTo(m.px + .5, A.G.y1); x.stroke(); x.globalAlpha = 1;
+        x.textAlign = "left"; x.fillText(m.lettre, m.px + 2.5, A.G.y1 + 9);
+      });
       x.lineWidth = 1;
     }
-    // Repère pris par un appui à moins de 6 px de son trait (le plus proche des deux) ; axe en position (mm).
-    function repereSous(px, axe) {
-      var q, v, d, best = null, dmin = 6.5;
-      for (q in REP_PD) {
-        v = CAP.rep[q];
-        if (v == null) continue;
-        d = Math.abs(REPERES_PD.pixel(v, axe) - px);
-        if (d < dmin) { dmin = d; best = q; }
-      }
-      return best;
+    // Pied du panneau : les repères de la courbe s'effacent et se lisent là (P.piedReperes de la coque), quel que
+    // soit le capteur posé.
+    function piedReperes() {
+      var q = K.piedReperes(CAP.pied, CAP.rep);
+      CAP.bRep = q.bouton; CAP.lect = q.ligne; CAP.lectD = q.d; CAP.lectIn = q.input; CAP.lectP = q.par;
     }
     function majSuivre() { if (CAP.bSuivre) CAP.bSuivre.hidden = CAP.vueMil == null; }
-    function effacerReperes() {
-      CAP.rep = { a: null, b: null };
-      majReperes();
+    function effacerReperes() { if (CAP.rep) CAP.rep.effacer(); }
+    // Repères A et B du capteur posé : l'axe, l'unité et les limites changent d'un capteur à l'autre — photodiode en
+    // positions du CHARIOT (mm, axe tracé en µm depuis l'origine de la trace : ils ne bougent pas quand la fenêtre
+    // glisse), fibre en longueurs d'onde (nm), barrette en position le long de la barrette (mm). Le glisser hors d'un
+    // repère déplace la vue du capteur : la fenêtre de la photodiode (qui cesse alors de suivre le chariot), celle du
+    // spectre ou de la barrette.
+    function valSous(px) { var A = CAP.axe; return A.xa + (px - A.G.x0) / Math.max(1e-9, A.G.x1 - A.G.x0) * (A.xb - A.xa); }
+    function pxDe(v) { var A = CAP.axe; return A.G.x0 + (v - A.xa) / Math.max(1e-9, A.xb - A.xa) * (A.G.x1 - A.G.x0); }
+    function vueDuCapteur() {
+      var t = st.capteur.type;
+      return t === "photodiode" ? CAP.origine + (CAP.axe ? (CAP.axe.xa + CAP.axe.xb) / 2000 : 0)
+        : t === "fibre" ? fenetre().slice() : (CAP.fenDonnees || fenBarrette()).slice();
     }
-    // Lecture au pied du panneau : « A → B : Δ = … µm », puis « intervalles : n » et « soit … µm par intervalle » ;
-    // rien tant qu'il n'y a pas deux repères (la ligne garde sa place, sinon le panneau change de hauteur sous le
-    // pointeur au deuxième clic et le graphe saute). Le champ des intervalles est gardé d'un repère à l'autre.
-    function majReperes() {
-      var l = REPERES_PD.lecture(CAP.rep.a, CAP.rep.b, CAP.repN);
-      if (CAP.bRep) CAP.bRep.hidden = CAP.rep.a == null && CAP.rep.b == null;
-      if (!CAP.lect) return;
-      CAP.lect.style.visibility = l ? "visible" : "hidden";
-      if (!l) return;
-      CAP.lectD.textContent = TRAD("A → B : Δ = {0} µm", [nb(l.course, 1)]);
-      CAP.lectP.textContent = TRAD("soit {0} µm par intervalle", [nb(l.par, 1)]);
+    function nouveauxReperes() {
+      var c = st.capteur, t = c ? c.type : null, r = REP_CAP[t] || REP_CAP.photodiode, pd = t === "photodiode", vue0 = null;
+      CAP.rep = K.reperes({
+        unite: r.unite, dec: r.dec, ech: r.ech,
+        val: function (px) { var v = valSous(px); return pd ? CAP.origine + v / 1000 : v; },
+        px: function (v) { return pxDe(pd ? (v - CAP.origine) * 1000 : v); },
+        limites: function () {
+          if (t === "fibre") return [380, 720];
+          if (t === "barrette") return [0, capteurs(st).L * 1000];
+          return pd ? [CAP.origine + CAP.axe.xa / 1000, CAP.origine + CAP.axe.xb / 1000] : [CAP.axe.xa, CAP.axe.xb];
+        },
+        debut: function () { vue0 = vueDuCapteur(); },
+        deplacer: function (dpx) { deplacerVue(t, vue0, dpx); }
+      });
+      CAP.rep.ecoute.push(function () { CAP.redessiner(); });
+    }
+    // Glisser sur le graphe : la vue suit le doigt (le contenu va dans le sens du geste), bornée à ce que le capteur
+    // peut montrer. Photodiode : la vue se détache du chariot (« Suivre le chariot » la ramène) ; fibre et barrette :
+    // la fenêtre se déplace, la courbe est recalculée sur la nouvelle fenêtre par `suivreCapteur`.
+    function deplacerVue(t, vue0, dpx) {
+      var A = CAP.axe;
+      if (!vue0 || !A) return;
+      var d = dpx / Math.max(1, A.G.x1 - A.G.x0);            // fraction de la largeur de la vue
+      if (t === "photodiode") {
+        CAP.vueMil = vue0 - d * (A.xb - A.xa) / 1000;        // mm de chariot
+        majSuivre(); CAP.tDessin = 0;
+        return;
+      }
+      var c = st.capteur;
+      if (t === "fibre") {
+        var w = vue0[1] - vue0[0], a = clamp(vue0[0] - d * w, 380, 720 - w);
+        c.fen = [a, a + w];
+      } else {
+        var Lm = capteurs(st).L * 1000, wb = vue0[1] - vue0[0], ab = clamp(vue0[0] - d * wb, 0, Lm - wb);
+        c.zb = [ab, ab + wb]; CAP.donnees = null;
+      }
+      CAP.sale = true;                                        // la courbe repart de la nouvelle fenêtre
     }
     function tracePhotodiode() {
       var G = prepCv(), pd = CAP.pd, c = st.capteur;

@@ -20,8 +20,9 @@
  * bandeau du haut à trois lignes (`bandeau`, créé à la demande : grille `.pl-a-haut`), aides en bascules, ligne des
  * gestes (`gestes` : l'instrument fournit ses textes) et panneau « ? » (`panneauGestes`), sélecteur segmenté, curseur,
  * menus déroulants et clic droit (`deroulant`, `ouvrirCtx`, Échap par `surEchap`), étagère (`etagere`, dans le flux
- * ou flottante et escamotable), pastilles réglables (`pastilles` : molette et glisser vertical) et le module `Dessin`
- * (miniatures, profils, vues de dessus ; P.Dessin, sans la `figure` de chaque instrument).
+ * ou flottante et escamotable), pastilles réglables (`pastilles` : molette et glisser vertical), repères A et B des
+ * courbes de capteurs (`reperes` : poser, glisser, relire ; `piedReperes` : bouton et lecture au pied du panneau) et le
+ * module `Dessin` (miniatures, profils, vues de dessus ; P.Dessin, sans la `figure` de chaque instrument).
  */
 (function (root) {
   "use strict";
@@ -411,6 +412,92 @@
   var ICO_AIDE = '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M6.2 6.2a1.9 1.9 0 1 1 2.6 1.8c-.6.3-.8.6-.8 1.3M8 11.3v.2" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>';
   var ICO_PLEIN = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>';
 
+  // ----- repères A et B sur une courbe de capteur -----
+  // Deux traits verticaux qu'on POSE d'un clic, qu'on GLISSE par leur trait et qu'on relit au pied du panneau :
+  // « A → B », puis la même course divisée par un nombre d'intervalles saisi (franges, anneaux, cannelures, raies).
+  // L'instrument fournit la conversion d'axe et le déplacement de sa vue ; ce module tient l'état, le cycle des clics
+  // et le geste, si bien que les trois instruments et tous leurs capteurs se comportent pareil.
+  // o = { unite (« µm »), dec (décimales de la lecture), ech (facteur de l'unité du graphe à celle de la lecture,
+  //       1 par défaut), val(px) → valeur sous un pixel du graphe, px(valeur) → pixel, limites() → [min, max] où
+  //       poser un repère, debut() et deplacer(dpx) (facultatifs : glisser ailleurs qu'un repère déplace la vue, de
+  //       dpx pixels depuis le début du glisser), actif (faux : courbe où deux traits n'apprennent rien, comme les
+  //       angles de Malus — ni pose, ni trait, ni bouton au pied, mais le glisser déplace toujours la vue) }. Les
+  //       valeurs échangées avec l'instrument sont dans l'unité du
+  // GRAPHE : l'instrument convertit si son état en tient une autre. L'état vit hors de l'état sauvegardé — une pose
+  // ne s'annule pas — et `ecoute` porte ce qui se refait après chaque changement (le dessin, le pied du panneau).
+  var REP_C = { a: { lettre: "A", coul: "#5fd6a8" }, b: { lettre: "B", coul: "#f08fb4" } };
+  function reperes(o) {
+    o = o || {};
+    var R = { a: null, b: null, n: 1, o: o, ecoute: [] };
+    function bornes() { var l = o.limites ? o.limites() : [-Infinity, Infinity]; return [Math.min(l[0], l[1]), Math.max(l[0], l[1])]; }
+    function garde(v) { var l = bornes(); return Math.min(l[1], Math.max(l[0], v)); }
+    function previen() { for (var i = 0; i < R.ecoute.length; i++) R.ecoute[i](); }
+    // clic : A, puis B, puis A de nouveau (B effacé)
+    R.cycle = function (v) {
+      if (R.desactive) return;
+      if (R.a == null || R.b != null) { R.a = garde(v); R.b = null; } else R.b = garde(v);
+      previen();
+    };
+    R.effacer = function () { R.a = null; R.b = null; previen(); };
+    R.vide = function () { return R.a == null && R.b == null; };
+    // Repères refusés sur cette courbe (abscisse où deux traits n'apprennent rien) : le dessin, les clics et le pied
+    // s'effacent, le glisser continue de déplacer la vue.
+    R.actif = function (on) { R.desactive = !on; if (!on) { R.a = null; R.b = null; } previen(); };
+    // { course = |B − A|, par = course / n, n, unite } ; null tant qu'il manque un repère. o.ech ramène l'unité du
+    // graphe à celle de la lecture quand les deux diffèrent (photodiode du Michelson : positions du chariot en mm,
+    // axe en µm).
+    R.lecture = function () {
+      if (R.a == null || R.b == null || !isFinite(R.a) || !isFinite(R.b)) return null;
+      var m = Math.max(1, Math.round(R.n || 1)), p = Math.pow(10, o.dec || 0), d = Math.abs(R.b - R.a) * (o.ech || 1);
+      return { course: Math.round(d * p) / p, par: Math.round(d * p / m) / p, n: m, unite: o.unite || "" };
+    };
+    // ce qu'il y a à dessiner : le pixel de chaque repère et de quel côté il sort de la zone tracée (0 : dedans)
+    R.marques = function (x0, x1) {
+      var out = [], q, px;
+      if (R.desactive) return out;
+      for (q in REP_C) {
+        if (R[q] == null) continue;
+        px = o.px(R[q]);
+        out.push({ q: q, lettre: REP_C[q].lettre, coul: REP_C[q].coul, px: px, hors: px < x0 ? -1 : px > x1 ? 1 : 0 });
+      }
+      return out;
+    };
+    // repère pris par un appui à moins de `tol` px de son trait (le plus proche) ; null sinon
+    R.sous = function (px, tol) {
+      var q, d, best = null, dmin = tol || 6.5;
+      if (R.desactive) return null;
+      for (q in REP_C) {
+        if (R[q] == null) continue;
+        d = Math.abs(o.px(R[q]) - px);
+        if (d < dmin) { dmin = d; best = q; }
+      }
+      return best;
+    };
+    // geste sur la surface du graphe : glisser un repère, poser (clic), ou déplacer la vue de l'instrument
+    R.geste = function (ev, ref, x0, x1) {
+      if ((ev.button || 0) !== 0 || !root.addEventListener) return;
+      var px = ev.clientX - ref.left;
+      if (px < x0 - 4 || px > x1 + 4) return;
+      var pris = R.sous(px), xd = px, bouge = false;
+      function bouger(e) {
+        var p = e.clientX - ref.left;
+        if (!bouge && Math.abs(p - xd) < 2) return;              // un clic, pas (encore) un glisser
+        bouge = true;
+        if (!pris) { if (o.deplacer) o.deplacer(p - xd); return; }   // glisser ailleurs : la vue se déplace
+        R[pris] = garde(o.val(p)); previen();
+      }
+      function fini() {
+        root.removeEventListener("pointermove", bouger); root.removeEventListener("pointerup", lacher); root.removeEventListener("pointercancel", annuler);
+      }
+      function lacher() { fini(); if (bouge || pris) return; R.cycle(o.val(xd)); }   // clic : un repère se pose
+      function annuler() { fini(); }                                                  // geste pris par le navigateur
+      if (pris) { if (ev.preventDefault) ev.preventDefault(); }      // le trait sous le doigt : on le tient
+      else if (o.debut) o.debut();                                    // ailleurs : la vue part de là où elle est
+      root.addEventListener("pointermove", bouger); root.addEventListener("pointerup", lacher); root.addEventListener("pointercancel", annuler);
+    };
+    return R;
+  }
+
   function monter(ctx) {
     var meta = ctx.meta || {};
     var scene = ctx.scene, pane = scene.closest ? scene.closest(".pane-exp") : null;
@@ -772,8 +859,9 @@
         el("span", "", pr, TRAD("Un problème, une idée ? Signale-le d'ici : l'état de l'instrument est joint au rapport."));
         bouton(pr, TRAD("Signaler un bug ou proposer une idée"), function () { fermerGestes(); root.OPTIQUE_RETOUR.ouvrir(); }, "pl-btn-retour");
       }
-      var c3 = el("div", "bc-rac-c", d), nz = Object.keys(G || {}).length;
-      if (nz > 3) c3.style.gridTemplateColumns = "repeat(" + Math.min(nz, 4) + ", minmax(0,1fr))";     // Michelson : quatre zones
+      // Trois zones par rangée au plus (CSS) : Michelson en a cinq, elles passent à la ligne plutôt que de
+      // comprimer la colonne du geste, dont les libellés ne tiennent alors plus à côté de l'effet.
+      var c3 = el("div", "bc-rac-c", d);
       Object.keys(G || {}).forEach(function (z) {
         var col = el("div", "", c3); el("h3", "", col).textContent = z;
         var tb = el("table", "", col);
@@ -1199,6 +1287,39 @@
       return { panneau: P, csv: csv, redessiner: dessiner };
     }
 
+    // Pied du panneau d'un capteur pour les repères d'une courbe (P.reperes) : « Effacer les repères » et la ligne de
+    // lecture — course de A à B, puis la même divisée par le nombre d'intervalles saisi. La ligne GARDE sa place tant
+    // qu'il manque un repère (sinon le panneau change de hauteur sous le pointeur et le graphe saute). Le pied se met à
+    // jour de lui-même : il s'écoute sur R (`ecoute`).
+    function piedReperes(host, R) {
+      var o = R.o, b = bouton(host, TRAD("Effacer les repères"), function () { R.effacer(); }, "pl-btn-p");
+      b.title = TRAD("Retire les deux repères A et B de la courbe ; la trace reste.");
+      var ligne = el("div", "pl-cap-n", host);
+      ligne.style.cssText = "flex:1 1 100%;display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;color:#d7dde4;font-size:11.5px;font-variant-numeric:tabular-nums;margin-top:2px";
+      var d = el("span", "", ligne);
+      el("span", "", ligne, TRAD("intervalles :"));
+      var inp = el("input", "", ligne), par = el("span", "", ligne);
+      inp.type = "number"; inp.min = "1"; inp.step = "1"; inp.value = String(R.n);
+      inp.setAttribute("aria-label", TRAD("intervalles :"));
+      inp.style.cssText = "width:52px;padding:1px 4px;background:#0f1215;color:#d7dde4;border:1px solid #2c323b;border-radius:4px;font:inherit";
+      inp.addEventListener("input", function () {
+        var v = parseInt(String(inp.value).replace(/[^0-9]/g, ""), 10);
+        if (v >= 1) { R.n = v; maj(); }
+      });
+      inp.addEventListener("change", function () { R.n = Math.max(1, Math.round(+inp.value || 1)); inp.value = String(R.n); maj(); });
+      function arrondi(v) { return String(Number(v).toFixed(o.dec || 0)).replace(".", ","); }
+      function maj() {
+        var l = R.desactive ? null : R.lecture();
+        b.hidden = R.vide() || !!R.desactive;
+        ligne.style.visibility = l ? "visible" : "hidden";
+        if (!l) return;
+        d.textContent = TRAD("A → B : Δ = {0}{1}", [arrondi(l.course), l.unite]);
+        par.textContent = TRAD("soit {0}{1} par intervalle", [arrondi(l.par), l.unite]);
+      }
+      var out = { bouton: b, ligne: ligne, d: d, input: inp, par: par, maj: maj };
+      R.ecoute.push(maj); maj();
+      return out;
+    }
     // ----- plein écran -----
     var atelier = R.closest ? R.closest(".atelier") : null;
     function pleinEcran() {
@@ -1256,7 +1377,7 @@
       fermerMenus: fermerMenus, surFermerMenus: function (f) { FERMEURS.push(f); }, menuOuvert: function () { return !!(DM || CTX); },
       surEchap: surEchap, bandeau: bandeau, boutonAide: boutonAide, ligneAides: ligneAides, boutonsFin: boutonsFin,
       gestes: gestes, majGestes: majGestes, texteGeste: texteGeste, annoncer: annoncer, panneauGestes: panneauGestes,
-      fermerGestes: fermerGestes, gestesOuvert: function () { return !!RAC; }, etagere: etagere, pastilles: pastilles,
+      fermerGestes: fermerGestes, gestesOuvert: function () { return !!RAC; }, etagere: etagere, pastilles: pastilles, reperes: reperes, piedReperes: piedReperes,
       defsDessin: defsDessin, Dessin: Dessin, ICONES: ICONES, k: k_,
       // le professeur (classe posée par l'hôte, relue à la demande : elle peut arriver après)
       estProf: function () { return !!(document.body && document.body.classList.contains("est-prof")); },
@@ -1330,5 +1451,5 @@
   P.Dessin = Dessin; P.ICONES = ICONES; P.ICO_AIDE = ICO_AIDE; P.ICO_PLEIN = ICO_PLEIN;
   root.VITRINE_APPS = root.VITRINE_APPS || {};
   root.VITRINE_APPS.paillasse = { monter: monter };
-  if (typeof module !== "undefined" && module.exports) module.exports = { hasard: hasard, memoire: memoire };
+  if (typeof module !== "undefined" && module.exports) module.exports = { hasard: hasard, memoire: memoire, reperes: reperes };
 })(typeof window !== "undefined" ? window : this);

@@ -303,11 +303,15 @@ button.pl-et:hover { border-color:#8a939e; }
 .bc-rac-retour span { flex:1; min-width:200px; }
 .pl-btn.pl-btn-retour { background:#e0b84c; border-color:#e0b84c; color:#1a1405; font-weight:600; font-size:12px; padding:2px 10px; }
 .pl-btn.pl-btn-retour:hover { background:#f0cb66; }
+/* Trois zones au plus par rangée : à quatre, la colonne du geste tombe sous ~250 px et son texte
+   (une phrase, souvent longue) n'a plus la place de tenir à côté de l'effet. */
 .bc-rac-c { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:16px; }
 .bc-rac h3 { margin:6px 0 4px; font-size:11.5px; letter-spacing:.06em; text-transform:uppercase; color:#e0b84c; font-weight:600; }
 .bc-rac table { border-collapse:collapse; width:100%; font-size:12px; color:#c9cfd8; }
 .bc-rac td { padding:3px 4px; vertical-align:top; border-top:1px solid #1b2128; }
-.bc-rac td:first-child { color:#f3dc9a; white-space:nowrap; width:1%; padding-right:10px; }
+/* Colonne du geste : min-width pour qu'elle ne soit pas écrasée par l'effet, mais le texte se replie
+   (sans repli, « clic ailleurs sur l'appareil, sur une vis » sortait de sa colonne et passait sous l'effet). */
+.bc-rac td:first-child { color:#f3dc9a; min-width:8em; padding-right:10px; }
 /* Ctrl / Maj+clic ne sélectionnent pas les graduations ni les noms (le navigateur étendrait une sélection de texte) */
 .pl.pl-banc { -webkit-user-select:none; user-select:none; }
 .pl.pl-banc input, .pl.pl-banc textarea { -webkit-user-select:text; user-select:text; }
