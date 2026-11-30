@@ -29,7 +29,7 @@
   function mq(s) { try { return !!(window.matchMedia && window.matchMedia(s).matches); } catch (e) { return false; } }
   function detecte() {
     var tactile = mq("(pointer: coarse)");
-    if (!tactile) { try { tactile = (navigator.maxTouchPoints || 0) > 0; } catch (e) {} }
+    if (!window.matchMedia) { try { tactile = (navigator.maxTouchPoints || 0) > 0; } catch (e) {} }   // pointeur principal d'abord : un portable à écran tactile reste un ordinateur
     if (!tactile) return "ordi";
     var petit = Math.min(window.innerWidth || 1024, window.innerHeight || 768) <= 520 ||
       mq("(max-width: 520px)") || mq("(max-height: 520px)") || mq("(max-width: 900px)");
