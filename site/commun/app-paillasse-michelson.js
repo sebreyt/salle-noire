@@ -1296,6 +1296,12 @@
     if (c === "fin") return R.G.plan === "miroirs" ? "coin" : "anneaux";
     return lampe(st).type === "filament" ? "blanc" : "plate";
   }
+  // Anneaux d'une lame d'air : ils n'existent à l'infini que si les miroirs sont parallèles à quelques dizaines de µrad.
+  // Contraste mesuré au foyer de la lentille 1 m, sodium à une coïncidence, e de 0,06 à 1,2 mm : V 0,97 à α = 0, 0,60
+  // à 10 µrad, 0,14 à 20 µrad, 0,09 à 30 µrad. Au-delà, la figure n'est plus là : ni les gestes de montage ni le montage
+  // de référence ne la rendraient, et l'indice doit renvoyer à l'appareil (coin d'air sur les miroirs, C₁ C₂).
+  var ALPHA_ANNEAUX = 30e-6;
+  function anneauxPossibles(st) { var a = inclinaison(st); return Math.hypot(a.ax, a.ay) < ALPHA_ANNEAUX; }
   // Score d'une figure (0 à 1). Images : vues nettes (le plan observé est celui de la source : 1/2) et petites (rayon
   // angulaire de la source vu des miroirs sous SOURCE_PETITE, le seuil d'avant : 1/2) ; laser nu sur l'écran : 1.
   // Franges : contraste V (lumière blanche : celui de la zone la plus contrastée) × part du champ éclairé, rapportée
@@ -1305,7 +1311,9 @@
   // (`sansAlpha`, e gardé) : on juge le MONTAGE, ce qu'il donnerait sur un appareil réglé ; sans cela, tout geste qui
   // rétrécit la source (retirer le dépoli, reculer la lampe) relevait le contraste en masquant l'inclinaison que le
   // parallélisme fin doit justement voir (α = 20 µrad, e = 0,58 mm : V 0,14 au dépoli, 0,44 sans lui). Ce que
-  // l'appareil y ajoute (inclinaison, anticoïncidence du doublet) est l'affaire de l'indice sur l'appareil. Lumière
+  // l'appareil y ajoute (inclinaison, anticoïncidence du doublet) est l'affaire de l'indice sur l'appareil — mais
+  // seulement tant que la figure existe : passé `ALPHA_ANNEAUX`, même miroirs supposés parallèles elle n'est plus
+  // jugeable, et `diagMontage` s'efface pour laisser l'appareil parler (`anneauxPossibles`). Lumière
   // blanche : jugée au contact (e = 0, inclinaison gardée : le coin d'air), seul endroit où elle donne des franges ;
   // l'approche du contact est l'affaire de l'appareil (`sensBlanc`). Coin d'air (parallélisme fin sur les miroirs) :
   // jugé tel quel, ses franges SONT l'inclinaison (miroirs parallèles, il n'en resterait rien). Feuille retirée : elle cache un bras (affaire de
@@ -1459,6 +1467,10 @@
   function diagMontage(st, CO, R, c, vo, o) {
     var F0 = figureDe(st, CO, vo, c);
     if (F0.ok) return null;
+    // Lame d'air d'un appareil encore incliné : les anneaux promis à l'infini n'y seraient pas, et ni les gestes de
+    // montage ni le montage de référence ne les feraient venir (c'est l'appareil qu'il faut incliner autrement) :
+    // pas d'indice de montage, l'appareil prend la main (`n-coin`, `diagBrouille`).
+    if (vo === "anneaux" && !anneauxPossibles(st)) return null;
     var sym = c + ":" + F0.sym, fam = vo === "images" ? "images" : "franges";
     if (o && o.recours) return recours(c, vo, sym);
     var L = GESTES.filter(function (g) { return g.voies.indexOf(fam) >= 0 && g.possible(st, R.G, vo); });
@@ -1528,14 +1540,13 @@
           t2: TRAD("Étagère, onglet Sortie : la lentille 1 m, l'écran dans son plan focal (ou l'œil accommodé à l'infini) ; puis A₁ et A₂.") };
         return at ? soin(d) : d;
       }
-      if (m.V < 0.35 && !(Math.hypot(inclinaison(st).ax, inclinaison(st).ay) < 30e-6)) {
-        // Parallélisme grossier atteint (α sous 0,5 mrad) ne suffit pas aux anneaux à l'infini (il y faut quelques
-        // dizaines de µrad : sodium à une coïncidence, α = 0,15 à 0,45 mrad, V 0,1 à 0,2 au foyer de la lentille 1 m),
-        // mais les franges du coin d'air se voient sur les miroirs (dépoli, œil accommodé sur eux : V 0,7 à 0,9 jusqu'à
-        // e ≈ 1 mm, une zone encore contrastée à 3 mm) : la méthode du TP, les observer là et les écarter aux vis
-        // grossières (voie « coin »). Variante mesurée sur l'appareil tel quel, sinon `diagBrouille` (doublet, etc.).
-        // à l'œil (sur l'écran, par la lentille 20 cm, la grande ouverture les brouille dès e ≈ 0,5 mm) ; à une
-        // anticoïncidence du doublet, à une demi-période près
+      if (m.V < 0.35 && !anneauxPossibles(st)) {
+        // Parallélisme grossier atteint (α sous 0,5 mrad) ne suffit pas aux anneaux (`ALPHA_ANNEAUX`), mais les franges
+        // du coin d'air se voient sur les miroirs (dépoli, œil accommodé sur eux : V 0,7 à 0,9 jusqu'à e ≈ 1 mm, une
+        // zone encore contrastée à 3 mm) : la méthode du TP, les observer là et les écarter aux vis grossières (voie
+        // « coin »). Variante mesurée sur l'appareil tel quel, sinon `diagBrouille` (doublet, etc.) : à l'œil (sur
+        // l'écran, par la lentille 20 cm, la grande ouverture les brouille dès e ≈ 0,5 mm) ; à une anticoïncidence du
+        // doublet, à une demi-période près
         var coin = function (de) { return variante(st, CO, function (s) { if (s.det !== "oeil") detecteur(s, "oeil"); s.sor.l20 = s.sor.l1 = null; s.accMode = "miroirs";
           if (de) { var b = inclinaison(s); viser(s, epaisseur(s) + de, b.ax, b.ay); } }); };
         var vu = function (x) { return x.V > 0.35 || x.Vmax > 0.6; }, mc = coin(0), anti = !vu(mc) && st.lampe === "na" && (vu(coin(EP_DOUBLET / 2)) || vu(coin(-EP_DOUBLET / 2)));
