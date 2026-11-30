@@ -20,6 +20,10 @@
 .pl-grad { font-size:7.5px; fill:#6b7480; }
 .pl-nom-vis { font-size:9.5px; fill:#c3cad2; font-weight:600; pointer-events:none; }
 .pl-vis { cursor:grab; }
+/* halo de touche (vis élargies au doigt) : un trait transparent, posé par _app-paillasse.js. Rappelé ici parce que
+   fill/stroke/stroke-width en attributs de présentation cèdent devant la moindre règle CSS : cette ligne empêche
+   un futur « … rect { … } » de le faire réapparaître. */
+.pl-dessus .pl-touche { fill:none; stroke:transparent; }
 .pl-vis:hover .pl-vis-corps, .pl-vis.prise .pl-vis-corps { stroke:#e0b84c; stroke-width:.9; }
 .pl-glisse-v { cursor:ns-resize; } .pl-glisse-h { cursor:ew-resize; } .pl-iris { cursor:ew-resize; }
 .pl-boite { position:absolute; right:10px; bottom:10px; max-width:min(400px, 54%); background:rgba(18,21,26,.94);
@@ -349,6 +353,20 @@ button.pl-et:hover { border-color:#8a939e; }
 .bc-courbe { display:block; flex-basis:100%; width:100%; height:130px; margin-top:4px; background:#0c0f13; border:1px solid #2a313a; border-radius:6px; }
 .bc-courbe text { font-size:9px; fill:#8f99a5; }
 .bc-histo { display:block; flex-basis:100%; width:100%; height:110px; margin-top:4px; border:1px solid #2a313a; border-radius:6px; }
+/* Au doigt, le panneau des montages prend l'écran : c'est un menu à part entière, pas un déroulant posé sur la
+   feuille des pièces. Une seule colonne, et chaque montage porte sa description sous son nom (le survol n'existe pas
+   au doigt) — la ligne de description du bas, qui ne servait qu'au survol, disparaît. */
+.bc-menu-l.bc-menu-plein { left:6px; right:6px; width:auto; max-width:none; border-radius:12px; }
+.bc-menu-plein .bc-menu-h { flex:none; display:flex; align-items:center; gap:8px; margin:2px 4px 6px; }
+.bc-menu-plein .bc-menu-ht { flex:1 1 auto; font-size:14px; font-weight:600; color:#f3dc9a; }
+.bc-menu-plein .bc-menu-x { flex:none; width:34px; height:34px; padding:0; display:flex; align-items:center; justify-content:center;
+  border:1px solid #2c333d; border-radius:9px; background:#12161b; color:#c9cfd8; font-size:15px; line-height:1; }
+.bc-menu-plein .bc-menu-cols { grid-template-columns:1fr; gap:2px 0; }
+.bc-menu-plein .bc-menu-th-2 { grid-column:auto; column-count:1; }
+.bc-menu-plein .bc-menu-th button { padding:7px 10px 8px; }
+.bc-menu-plein .bc-menu-dc { display:block; margin-top:2px; font-size:11.5px; line-height:1.3; color:#8b95a1; }
+.bc-menu-plein .bc-menu-d { display:none; }
+.bc-menu-plein .bc-menu-bacs { position:sticky; top:0; z-index:1; background:#12161b; }
 .bc-menu-l.bc-menu-haut { top:auto; box-shadow:0 -12px 30px rgba(0,0,0,.6); display:flex; flex-direction:column; overflow:hidden; max-width:none; }
 .bc-menu-l.bc-menu-haut[hidden] { display:none; }
 .bc-menu-haut .bc-menu-bacs { flex:none; }
@@ -505,6 +523,250 @@ button.pl-et:hover { border-color:#8a939e; }
 .pl-capteur .pl-pan-x:not(.pl-pan-b) { display:none; }
 /* Michelson : le × ferme la fenêtre et retire le capteur de l'écran (surBascule) */
 .pl-mich .pl-capteur .pl-pan-x:not(.pl-pan-b) { display:inline-block; }
+/* Banc au doigt : la fenêtre est flottante et pliable, l'onglet « Capteur » reste sur le dessin — sans × on ne pourrait
+   plus la fermer (à l'ordinateur elle est ancrée sous l'image, le × resterait sans objet) */
+.pl.pl-phone.pl-banc .pl-capteur .pl-pan-x:not(.pl-pan-b) { display:inline-block; }
 .pl-capteur .bc-courbe { display:none; }
 .pl-cap-ctl { display:flex; flex-direction:column; gap:6px; margin-top:6px; flex:none; }
 .pl-flot .pl-pan-c { overflow:auto; }
+
+/* ===== Téléphone — couche commune aux trois paillasses (pilotée par _app-paillasse-mobile.js) =====
+   Deux zones seulement, les mêmes partout : « appareil » (la vue de dessus, une zone à la fois) et
+   « observation » (ce qu'on regarde). Empilées en portrait, côte à côte en paysage : c'est le CSS qui
+   décide, donc tourner le téléphone ne remonte rien et garde l'état et la zone choisie. */
+.pl.pl-phone { --pl-mob-etapes:0px; padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+  padding-bottom:calc(var(--pl-mob-bar, 38px) + var(--pl-mob-etapes, 0px) + env(safe-area-inset-bottom));
+  /* pan-y, et non none : le dessin et les images posent `touch-action:none` eux-mêmes, mais une feuille ou la fenêtre
+     du capteur qui déborde doit pouvoir DÉFILER au doigt — et un descendant ne peut pas rouvrir ce qu'un ancêtre
+     interdit. `pan-y` interdit encore le zoom de page (deux doigts) et le double-tap ; la page, elle, tient dans
+     l'écran (hauteur = viewport), il n'y a rien d'autre à faire défiler. */
+  touch-action:pan-y; overscroll-behavior:none; -webkit-touch-callout:none; }
+/* la rangée du bas (étapes, indice, gestes) n'a pas sa place sur un téléphone : elle prendrait le tiers de l'écran */
+.pl.pl-phone .pl-bas { display:none; }
+@media (orientation:portrait) {
+  .pl.pl-phone { grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(0,52fr) minmax(0,48fr);
+    grid-template-areas:"droite" "gauche"; }
+  .pl.pl-phone.pl-a-haut { grid-template-rows:auto minmax(0,52fr) minmax(0,48fr);
+    grid-template-areas:"haut" "droite" "gauche"; }
+}
+@media (orientation:landscape) {
+  .pl.pl-phone { grid-template-columns:minmax(0,54fr) minmax(0,46fr); grid-template-rows:minmax(0,1fr);
+    grid-template-areas:"gauche droite"; }
+  .pl.pl-phone.pl-a-haut { grid-template-rows:auto minmax(0,1fr);
+    grid-template-areas:"haut haut" "gauche droite"; }
+}
+/* la zone d'observation : le carré prend le plus grand côté que le CSS lui laisse, la loupe reste petite */
+.pl.pl-phone .pl-droite { width:auto; padding:4px 6px; gap:4px; overflow:hidden; min-height:0; }
+.pl.pl-phone .pl-obs { flex:1 1 auto; min-height:0; display:flex; align-items:center; justify-content:center; }
+.pl.pl-phone .pl-obs > .pl-cv { flex:none; }
+/* la loupe de lecture (tambour, vernier) n'a pas sa place dans la colonne : elle coûterait le quart de la hauteur
+   d'image pour une chose qu'on consulte par instants. Elle vit dans la feuille Observation, où elle prend la largeur
+   (cachée seulement si l'instrument la cache : le banc n'a pas de vernier). */
+.pl.pl-phone .pl-loupe[hidden] { display:none; }
+.pl.pl-phone .pl-droite { position:relative; }
+/* tête et pied de l'observation : une seule ligne qui défile au doigt, jamais deux (chaque ligne coûte des pixels d'image) */
+.pl.pl-phone .pl-obs-tete, .pl.pl-phone .pl-obs-pied { min-height:0; gap:5px; flex-wrap:nowrap; overflow-x:auto; overflow-y:hidden; scrollbar-width:none; }
+.pl.pl-phone .pl-obs-tete::-webkit-scrollbar, .pl.pl-phone .pl-obs-pied::-webkit-scrollbar { display:none; }
+/* chaque commande garde sa largeur (un texte long ne se replie pas sur trois lignes) : c'est la ligne qui défile */
+.pl.pl-phone .pl-obs-tete > *, .pl.pl-phone .pl-obs-pied > *, .pl.pl-phone .pl-lecture > *,
+.pl.pl-phone .pl-mi-bandeau > * { flex-shrink:0; white-space:nowrap; }
+/* Dans la FEUILLE, la place est large et rien n'y défile à l'horizontale (la feuille est en `pan-y`) : les rangées
+   passent à la ligne au lieu de déborder — un capteur coupé au bord droit serait introuvable, et sans indice qu'il
+   existe. Hors de la feuille (colonne de l'ordinateur), la ligne reste unique et défilante. */
+.pl.pl-phone .pl-mob-f-observation .pl-obs-tete,
+.pl.pl-phone .pl-mob-f-observation .pl-obs-pied,
+.pl.pl-phone .pl-mob-f-observation .pl-obs-b { flex-wrap:wrap; overflow:visible; max-height:none; height:auto; }
+/* les boutons groupés (zoom, capteurs) prennent la largeur de la feuille au lieu de la dépasser */
+.pl.pl-phone .pl-mob-f-observation .pl-obs-b { max-width:100%; }
+.pl.pl-phone .pl-obs-pied { max-height:36px; }
+.pl.pl-phone .pl-obs-t { font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.pl.pl-phone .pl-lecture { font-size:12px; gap:4px; flex-wrap:nowrap; overflow-x:auto; min-height:22px; scrollbar-width:none; }
+.pl.pl-phone .pl-lecture::-webkit-scrollbar { display:none; }
+.pl.pl-phone .pl-licence { display:none; }
+/* la zone de l'appareil : toute la place pour la vue de dessus (la couche téléphone lui donne la forme exacte
+   de son cadrage, et c'est le doigt qui la règle : pincement, puis glisser sur le fond) */
+.pl.pl-phone .pl-gauche { min-height:0; }
+/* le bandeau de l'élément choisi : au Michelson ses commandes (position, retirer) sont au clic droit, et le réglage
+   se fait en glissant la pastille ; au banc la phrase d'instruction ne s'affiche que si rien n'est choisi */
+.pl.pl-phone .pl-mi-bandeau { display:none; }
+.pl.pl-phone.pl-bandeau-vide .bc-bandeau { display:none; }
+.pl.pl-phone .pl-gauche > .pl-dessus { inset:auto; left:0; top:0; }
+/* Les ombres portées du dessin (feDropShadow) coûtent le rendu entier dès qu'on zoome : leur zone grandit avec
+   l'échelle et le SVG est re-rastérisé à chaque changement de cadrage. Mesuré sur le goniomètre en émulation
+   d'iPhone : 850 ms par image à ×8 avec les ombres, 17 ms sans (la couche téléphone pose `pl-sans-ombre` au-delà de
+   1,8× et pendant un geste). Le relief reste là où l'on travaille vraiment, entre ×1 et ×1,8. */
+.pl.pl-phone.pl-sans-ombre .pl-dessus [filter="url(#plOmbre)"] { filter:none; }
+/* barre du bas : ce qui remplace les touches de l'ordinateur (Annuler, réglage fin, réglages, boutons de l'instrument) */
+.pl-mob-bar { position:absolute; left:0; right:0; bottom:env(safe-area-inset-bottom); height:var(--pl-mob-bar, 38px);
+  z-index:9; display:flex; align-items:center; gap:4px; padding:0 8px; background:#0b0e12; border-top:1px solid #1b1f25;
+  overflow-x:auto; overflow-y:hidden; scrollbar-width:none; }
+.pl-mob-bar::-webkit-scrollbar { display:none; }   /* téléphone étroit : la ligne défile, elle ne se replie pas */
+.pl-mob-b { font:inherit; font-size:12px; color:#c9cfd8; background:#1a1e24; border:1px solid #333a44; border-radius:8px;
+  padding:0 8px; height:30px; min-width:38px; flex:none; cursor:pointer; }
+.pl-mob-b[aria-pressed="true"] { background:#3a3220; border-color:#e0b84c; color:#f3dc9a; }
+/* Annuler : un glyphe d'annulation franc (↺), un peu plus gros que le texte de la barre */
+.pl-mob-b.pl-mob-b-annuler { font-size:17px; line-height:1; padding:0 6px; min-width:34px; }
+.pl-mob-vide { flex:1; }
+/* la rangée d'éléments (étagère flottante) : une feuille au bas de la zone de l'appareil, ouverte par « Éléments » */
+.pl.pl-phone .bc-etagere-flot { position:absolute; left:0; right:0; top:auto; bottom:0; width:auto; max-width:100%;
+  max-height:72%; display:none; z-index:8; overflow:auto; border-radius:10px 10px 0 0;
+  background:#0d1014; box-shadow:0 0 0 1px #333a44, 0 -8px 22px rgba(0,0,0,.6); }
+.pl.pl-phone .bc-etagere-flot .bc-cartes { height:auto; }   /* la feuille prend la hauteur de ses cartes */
+.pl.pl-phone.pl-mob-elements .bc-etagere-flot { display:block; }
+/* en feuille, l'étagère s'empile : la rangée d'onglets au-dessus, les cartes dessous (en ligne elles passaient sous
+   les cartes, qui les masquaient) */
+.pl.pl-phone .bc-etagere-flot .bc-rangee { display:flex; }
+/* Dans la feuille des pièces, la rangée des tiroirs passe à la ligne : les menus (matériel, montages, nouveau banc)
+   tiennent la première, les onglets du matériel la seconde. Sans cela, `flex` écrasait les onglets à une largeur
+   nulle et ils sortaient de l'écran, inatteignables (mesuré : x = 391 à 760 pour une feuille de 390). */
+.pl.pl-phone .pl-boite .bc-rangee { flex-wrap:wrap; row-gap:4px; }
+.pl.pl-phone .pl-boite .bc-rangee-g { flex-wrap:wrap; row-gap:4px; border-right:0; padding-right:0; }
+.pl.pl-phone .pl-boite .bc-onglets { flex:1 1 100%; min-width:0; overflow-x:auto; }
+.pl.pl-phone .pl-boite .bc-onglets::-webkit-scrollbar { display:none; }
+.pl.pl-phone .bc-etagere-flot .bc-cartes { min-height:0; }
+/* les deux feuilles du bandeau du haut (Réglages, Aides) : la même mécanique que la rangée des pièces, par-dessus le
+   bas de l'image — le bandeau du haut, lui, ne coûte plus un pixel de hauteur d'image */
+.pl.pl-phone .pl-mob-feuille { position:absolute; left:0; right:0; top:auto; bottom:0; z-index:8; display:none;
+  max-height:76%; overflow:auto; padding:4px 8px 8px; background:#0d1014; border-radius:12px 12px 0 0;
+  box-shadow:0 0 0 1px #333a44, 0 -8px 22px rgba(0,0,0,.6); }
+.pl.pl-phone.pl-mob-reglages .pl-mob-f-reglages,
+.pl.pl-phone.pl-mob-aides .pl-mob-f-aides,
+.pl.pl-phone.pl-mob-observation .pl-mob-f-observation,
+.pl.pl-phone.pl-mob-indice .pl-mob-f-indice { display:block; }
+/* L'observation, elle, se règle et se LIT : sa feuille est posée sur la zone de l'APPAREIL — en portrait la moitié
+   basse de l'écran (donc toute la largeur : le vernier en profite), en paysage la colonne de gauche (l'image reste
+   entière à droite). Elle porte en tête la loupe puis la ligne de lecture, dépliées sur toute sa largeur. */
+.pl.pl-phone .pl-mob-feuille.pl-mob-f-observation { z-index:9; max-height:92%; }
+/* (!important : l'instrument donne à la loupe la largeur de la colonne en ligne — ici c'est la feuille qui commande) */
+.pl.pl-phone .pl-mob-f-observation .pl-loupe:not([hidden]) { display:block; position:static; width:100% !important; height:auto;
+  transform:none; margin:0 0 6px; box-shadow:0 0 0 1px #333a44; border-radius:6px; }
+.pl.pl-phone .pl-mob-f-observation .pl-lecture { font-size:13px; gap:6px; flex-wrap:wrap; overflow:visible; min-height:0; }
+.pl.pl-phone .pl-mob-f-observation .pl-lect-in { width:96px; height:30px; font-size:14px; }
+.pl.pl-phone .pl-mob-f-observation .pl-lect-verdict { flex-basis:100%; }   /* le verdict sur sa ligne, jamais tronqué */
+/* le vernier agrandi du goniomètre (« clic : agrandir ») s'ouvre là, sous la loupe : par-dessus le dessin, la
+   feuille le recouvrirait à moitié */
+.pl.pl-phone .pl-mob-f-observation .gn-vern-grand { position:static; display:block; margin:0 0 6px; }
+.pl.pl-phone .pl-mob-f-observation .gn-vern-grand svg { width:100%; }
+.pl.pl-phone .pl-mob-f-observation .pl-obs-tete, .pl.pl-phone .pl-mob-f-observation .pl-obs-pied {
+  overflow:visible; flex-wrap:wrap; height:auto; max-height:none; }
+.pl.pl-phone .pl-mob-f-observation .pl-obs-tete > *, .pl.pl-phone .pl-mob-f-observation .pl-obs-pied > * {
+  white-space:normal; flex-shrink:0; }
+/* La ligne des ÉTAPES et de l'indice, collée sous la barre : les pastilles repliées en ronds numérotés (le nom de
+   celle qu'on vise reste écrit, tronqué), et le bouton « Un indice » de l'instrument à droite. 34 px pris sur le
+   dessin, l'image ne bouge pas. Les manipulations guidées, elles, restent hors du téléphone. */
+.pl.pl-phone.pl-avec-etapes { --pl-mob-etapes:34px; }
+.pl-mob-ligne { position:absolute; left:0; right:0; bottom:calc(var(--pl-mob-bar, 38px) + env(safe-area-inset-bottom));
+  height:var(--pl-mob-etapes, 34px); display:none; align-items:center; gap:6px; padding:0 8px; z-index:9;
+  background:#0b0e12; border-top:1px solid #1b1f25; }
+.pl.pl-phone.pl-avec-etapes .pl-mob-ligne { display:flex; }
+.pl.pl-phone .pl-mob-ligne .pl-etapes { flex:1 1 auto; min-width:0; flex-wrap:nowrap; overflow-x:auto; gap:3px; scrollbar-width:none; }
+.pl.pl-phone .pl-mob-ligne .pl-etapes::-webkit-scrollbar { display:none; }
+.pl.pl-phone .pl-mob-ligne .pl-et { padding:1px 5px 1px 2px; }
+.pl.pl-phone .pl-mob-ligne .pl-et-n, .pl.pl-phone .pl-mob-ligne .pl-et-leg, .pl.pl-phone .pl-mob-ligne .pl-et-sep { display:none; }
+.pl.pl-phone .pl-mob-ligne .pl-et.cible .pl-et-n { display:inline-block; max-width:44vw; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+/* le rond d'une étape non atteinte est vide à l'écran (le nom, à côté, dit son numéro) : ici le nom est caché, donc
+   c'est le rond qui porte le numéro — ✓ et ★ gardent la place quand l'étape est atteinte */
+.pl.pl-phone .pl-mob-ligne .pl-etapes { counter-reset:pl-et; }
+.pl.pl-phone .pl-mob-ligne .pl-et { counter-increment:pl-et; }
+.pl.pl-phone .pl-mob-ligne .pl-et-m:empty::before { content:counter(pl-et); font-size:10px; }
+.pl.pl-phone .pl-mob-ligne .pl-btn-ind { flex:none; font:inherit; font-size:12px; font-weight:600; color:#e9d7a6;
+  background:#2a2414; border:1px solid #7a6428; border-radius:8px; padding:0 9px; height:26px; cursor:pointer; }
+/* le popover des étapes, au-dessus de la ligne : les quatre noms en entier et leur état, une entrée par étape */
+/* la feuille de l'indice : sur le dessin, le texte à la taille d'une lecture (il est long, il change) */
+.pl.pl-phone .pl-mob-f-indice { z-index:9; max-height:86%; }
+/* dans la feuille, l'indice n'est plus une ligne d'annonce : il se déplie en entier (la rangée du bas le tronquait) */
+.pl.pl-phone .pl-mob-f-indice .pl-aide { display:block; font-size:13.5px; line-height:1.5; color:#c9cfd8; margin:0;
+  -webkit-line-clamp:none; -webkit-box-orient:initial; overflow:visible; }
+.pl.pl-phone .pl-mob-f-indice .pl-aide b { color:#e0b84c; }
+/* le titre de la feuille dit déjà « Indice » : le préfixe « Indice : » de l'instrument ferait un doublon */
+.pl.pl-phone .pl-mob-f-indice .pl-aide > b:first-child { display:none; }
+.pl-mob-f-rang { display:flex; gap:6px; padding-top:6px; }
+.pl-mob-f-lab { display:block; font-size:11px; letter-spacing:.05em; text-transform:uppercase; color:#566070; padding:8px 2px 3px; }
+.pl-mob-f-titre { font-size:10.5px; letter-spacing:.06em; text-transform:uppercase; color:#8b939f; padding:4px 2px 6px; }
+/* dans une feuille, la place ne manque plus : les lignes du bandeau reprennent leur présentation d'ordinateur */
+.pl.pl-phone .pl-mob-feuille .bc-l1, .pl.pl-phone .pl-mob-feuille .bc-l2 { flex-wrap:wrap; overflow:visible;
+  border-top:0; min-height:0; gap:6px 8px; padding-bottom:2px; }
+.pl.pl-phone .pl-mob-feuille .bc-l2-lab { display:none; }
+.pl.pl-phone .pl-mob-feuille .bc-aide { border-color:#262d36; padding:3px 9px; }
+/* la barre de caméra du banc, dans sa feuille : elle reprend le flux, et passe à la ligne comme le reste */
+.pl.pl-phone .pl-mob-feuille .bc-zoom { position:static; left:auto; top:auto; flex-wrap:wrap; gap:6px; }
+/* Le banc range ses pièces dans sa boîte, en flux sous le dessin : sur téléphone elle prendrait les deux tiers de la
+   zone. La couche téléphone la passe dans la zone d'observation, où elle s'ouvre en feuille PAR-DESSUS le bas de
+   l'image : elle ne prend que la hauteur de son contenu (l'étagère et le bandeau), le banc reste visible au-dessus
+   pendant qu'on choisit une pièce. */
+.pl.pl-phone.pl-banc .pl-boite { position:absolute; left:0; right:0; top:auto; bottom:0; max-height:76%; overflow:auto;
+  display:none; z-index:8; margin:0; border-radius:12px 12px 0 0; background:#0d1014;
+  box-shadow:0 0 0 1px #333a44, 0 -8px 22px rgba(0,0,0,.6); }
+.pl.pl-phone.pl-banc.pl-mob-elements .pl-boite { display:block; }
+/* la boîte de réglages de l'appareil : une feuille au bas de la zone, montrée sur demande (instruments sans rangée d'étagère) */
+.pl.pl-phone:not(.pl-banc) .pl-boite { position:absolute; left:6px; right:6px; bottom:4px; max-width:none; max-height:46%;
+  overflow:auto; display:none; z-index:7; }
+.pl.pl-phone:not(.pl-banc).pl-mob-reglages .pl-boite { display:block; }
+/* le bandeau à trois lignes tient sur une bande étroite : chaque ligne défile au doigt plutôt que de passer à la ligne */
+.pl.pl-phone .bc-l1, .pl.pl-phone .bc-l2 { flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; }
+.pl.pl-phone .bc-l1::-webkit-scrollbar, .pl.pl-phone .bc-l2::-webkit-scrollbar { display:none; }
+.pl.pl-phone .bc-l3 { display:none; }   /* la ligne des gestes suit le survol : sans survol, elle ne dit rien */
+.pl.pl-phone .pl-etapes { flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; }
+.pl.pl-phone .pl-etapes::-webkit-scrollbar { display:none; }
+.pl.pl-phone .pl-bas { padding:3px 8px 4px; }
+.pl.pl-phone .pl-aide { font-size:11px; -webkit-line-clamp:1; }
+.pl.pl-phone .pl-haut { padding:2px 6px 0; }
+/* le bandeau de l'élément choisi : une seule ligne qui défile (le texte d'aide est long, les curseurs tiennent à côté) */
+.pl.pl-phone .pl-mi-bandeau { height:34px; overflow-x:auto; overflow-y:hidden; white-space:nowrap; scrollbar-width:none; }
+.pl.pl-phone .pl-mi-bandeau::-webkit-scrollbar { display:none; }
+.pl.pl-phone .pl-a-haut .pl-bas-l { min-height:24px; gap:6px; }
+/* ===== la fenêtre du capteur, au doigt =====
+   Les outils de mesure reviennent sur téléphone, et leur courbe avec : la fenêtre est posée dans la zone de
+   l'APPAREIL (l'image, elle, garde la sienne, au-dessus), en bas, à la largeur de l'écran et pas plus haut que les
+   deux tiers de la zone — elle ne masque donc jamais durablement le dessin. Elle se déplace par sa barre de titre
+   (`K.panneau` garde déjà la position) et se replie en onglet par le « ▾ » de cette barre. */
+.pl.pl-phone .pl-pan.pl-capteur,
+.pl.pl-phone .pl-pan.pl-capteur.pl-dock,
+.pl.pl-phone .pl-pan.pl-capteur.pl-flot { position:absolute; left:8px; right:auto; top:auto; bottom:6px;
+  width:calc(100% - 16px); height:auto; min-width:0; min-height:0; max-width:none; max-height:62%; overflow:auto;
+  z-index:8; box-sizing:border-box; }
+/* le corps reprend le flux : en fenêtre flottante d'ordinateur, il a une base flexible de 0 (la hauteur de la fenêtre
+   est fixée) ; ici la fenêtre prend la hauteur de son contenu, plafonnée */
+.pl.pl-phone .pl-pan.pl-capteur .pl-pan-c { flex:none; display:block; min-height:0; }
+/* la courbe garde sa hauteur d'ordinateur ? Elle coûterait la moitié de la zone : 130 px suffisent à lire un profil */
+.pl.pl-phone .pl-pan.pl-capteur .pl-cap-cv, .pl.pl-phone .pl-pan.pl-capteur.pl-cap-grand .pl-cap-cv { height:130px; }
+.pl.pl-phone .pl-pan.pl-capteur .bc-grand, .pl.pl-phone .pl-pan.pl-capteur.pl-flot .bc-grand { flex:none; height:120px; min-height:0; }
+.pl.pl-phone .pl-pan.pl-capteur.pl-plie { display:none; }   /* repliée : l'onglet, plus bas, la rouvre */
+/* le « ▾ » qui replie la fenêtre, dans sa barre de titre (le × la ferme, ce qui n'est pas la même chose) */
+/* 32 × 26 px : un glyphe discret, mais une cible de doigt (la barre de titre reste fine : la fenêtre est basse) */
+/* feuilles et panneaux : le défilement vertical au doigt (leur contenu dépasse souvent la hauteur qu'on leur laisse) */
+.pl.pl-phone .pl-mob-feuille, .pl.pl-phone .pl-pan, .pl.pl-phone .pl-boite { touch-action:pan-y; }
+.pl-pan-plier { font:inherit; font-size:14px; line-height:1; background:none; border:0; color:#8f99a5; cursor:pointer;
+  padding:0 4px; min-width:32px; min-height:26px; }
+.pl-pan-plier:hover { color:#e0e4e8; }
+/* La barre de titre se glisse au doigt : sans cela, la fenêtre étant elle-même une zone qui défile (`overflow:auto`),
+   le navigateur prend le geste pour un défilement et l'interrompt au bout de quelques pixels. */
+.pl.pl-phone .pl-pan-t { touch-action:none; }
+/* la fenêtre repliée : un onglet au bas de la zone de l'appareil. Sous les feuilles (z-index 8), qu'il laisse passer
+   devant : une feuille ouverte occupe la même zone. */
+.pl-pan-onglet { position:absolute; left:8px; bottom:6px; z-index:8; font:inherit; font-size:12.5px; color:#f3dc9a;
+  background:#2a2414; border:1px solid #7a6428; border-radius:8px; padding:0 12px; height:32px; cursor:pointer; }
+/* L'ENTRÉE « Vernier et lecture » de la feuille Observation : le bouton sur sa ligne, le bloc (vernier + lecture)
+   déplié dessous. Replié par défaut : le vernier ne sert que par instants, et il mangeait la moitié de la feuille. */
+.pl.pl-phone .pl-mob-vern { display:flex; flex-direction:column; gap:4px; padding:6px 0 2px; }
+.pl.pl-phone .pl-mob-b-vernier { align-self:flex-start; min-height:30px; }
+.pl.pl-phone .pl-mob-b-vernier[aria-pressed="true"] { border-color:#7a6428; color:#f3dc9a; background:#2a2414; }
+.pl.pl-phone .pl-mob-vern-corps { display:none; flex-direction:column; gap:6px; }
+.pl.pl-phone .pl-mob-vern.pl-ouvert .pl-mob-vern-corps { display:flex; }
+/* les trois capteurs, dans la feuille Observation : des cibles au doigt, pas les 19 px du bandeau d'ordinateur */
+.pl.pl-phone .pl-cap-choix button { min-height:30px; font-size:12.5px; }
+/* gestes tactiles : cibles plus grandes sur tout appareil tactile, y compris la tablette (disposition d'ordinateur) */
+.pl.pl-tactile { -webkit-touch-callout:none; }
+.pl.pl-phone .bc-carte { cursor:pointer; }
+.pl.pl-tactile .pl-btn, .pl.pl-tactile .pl-puce, .pl.pl-tactile .bc-aide, .pl.pl-tactile .bc-seg button,
+.pl.pl-tactile .bc-dm-b, .pl.pl-tactile .bc-dm-i, .pl.pl-tactile .bc-carte { min-height:30px; }
+.pl.pl-tactile .pl-haut { padding-top:4px; }
+/* Le pincement de l'IMAGE est à l'app, pas à la page : la zone de l'image seule porte `touch-action:none` sur un
+   appareil tactile en disposition d'ordinateur (tablette, PC tactile). Le dessin, lui, la porte déjà
+   (`.pl-dessus`). Ailleurs — bandeau, feuilles, colonne — le zoom de page du navigateur reste libre ; en
+   disposition téléphone, c'est la page entière qui est tenue (`pan-y`, plus haut). */
+.pl.pl-tactile:not(.pl-phone) .pl-cv { touch-action:none; }
+/* Fin et ↺, posés dans la ligne 1 du bandeau quand la barre du bas n'existe pas : la taille des commandes de la
+   coque (30 px au doigt), sans déborder de la ligne. */
+.pl.pl-tactile:not(.pl-phone) .pl-mob-b-fin,
+.pl.pl-tactile:not(.pl-phone) .pl-mob-b-annuler { height:26px; min-height:26px; min-width:32px; padding:0 7px; }

@@ -53,12 +53,12 @@
 <p><strong>Images calculées.</strong> Aucune image n'est enregistrée à l'avance : ce qui est observé est calculé à
   partir de la position et du réglage de chaque pièce, y compris pour un montage non prévu.</p>
 <p><strong>Dérèglement initial.</strong> Le Michelson et le goniomètre partent d'un état déréglé, tiré au hasard à
-  partir d'une graine, donc reproductible. Le calcul n'effectue aucun réglage ; les étapes cochées sont déduites de
-  l'image obtenue.</p>
+  partir d'une graine, donc reproductible. Le calcul n'effectue aucun réglage : les étapes se cochent d'après l'état
+  de l'appareil et, pour les manipulations, d'après la figure calculée.</p>
 <p><strong>Calcul par passes.</strong> Au Michelson et au banc, l'image est un aperçu de moindre qualité pendant une
-  manipulation. À l'arrêt, elle est affinée par passes successives : un nombre fixé au Michelson, jusqu'à ce que le
-  bruit mesuré passe sous un seuil au banc. Chaque passe couvre toute la source et tout le spectre : l'image affichée
-  n'est jamais une somme partielle.</p>
+  manipulation. À l'arrêt, elle est affinée par passes successives : un nombre fixé au Michelson et au moteur
+  ondulatoire du banc ; au banc, le tracé de rayons s'arrête quand le bruit mesuré passe sous un seuil. Chaque passe
+  couvre toute la source et tout le spectre : l'image affichée n'est jamais une somme partielle.</p>
 <figure>
   <img src="../img/modele/anim-passes.webp" alt="Image de la lettre F sur l'écran du banc, affinée passe après passe : aperçu bruité d'abord, puis de plus en plus net jusqu'à l'image finale" width="480" style="max-width:100%; height:auto" loading="lazy">
   <figcaption>Chaque image de cette animation est un rendu complet du moteur (banc en optique réelle, montage
@@ -85,9 +85,12 @@
     <tr><td>Laser hélium-néon ; laser vert (banc)</td><td>632,8 nm ; 532 nm</td><td>1 mW</td></tr>
   </tbody>
 </table>
-<p>Les raies ont une largeur finie, qui règle le brouillage des franges. Une raie est intégrée exactement sur son
-  profil ; au Michelson, un spectre continu est découpé en bandes étroites, chacune intégrée exactement ; ailleurs, il
-  est échantillonné en longueurs d'onde tirées à chaque passe. Les sources habituelles sont tracées ci-dessous, chaque raie à sa teinte calculée par le moteur.</p>
+<p>Les raies ont une largeur finie, qui règle le brouillage des franges — au Michelson, où une raie est intégrée
+  exactement sur son profil gaussien. Là, un spectre continu est découpé en bandes étroites, chacune intégrée
+  exactement. Au banc, les longueurs d'onde du continu sont tirées à chaque passe ; au goniomètre, le continu est
+  découpé en un peigne serré de longueurs d'onde, sans tirage. Dans ces deux instruments, une raie est
+  monochromatique : sa largeur n'entre pas dans le calcul. Les sources habituelles sont tracées ci-dessous, chaque
+  raie à sa teinte calculée par le moteur.</p>
 <figure>
   <img src="../schemas/spectres.svg" alt="Les sources du calcul : spectre de chacune (raies à leur teinte calculée, lanterne en corps noir) et luminance en cd/m² ; en bas, contraste des franges selon la différence de marche pour le sodium et le mercure filtré, en haute et en basse pression" width="780" style="max-width:100%; height:auto" loading="lazy">
   <figcaption>Les sources habituelles, telles qu’elles entrent dans le calcul : à gauche le spectre (chaque raie à la teinte
@@ -104,7 +107,8 @@
 <p>Le calcul donne pour chaque pixel les composantes \(X, Y, Z\) de la lumière reçue (\(Y\) en lux), avec les
   fonctions colorimétriques CIE 1931 (ajustement analytique de Wyman, Sloan et Shirley, corrigé aux extrémités du
   spectre), puis les convertit en sRGB. Une raie spectrale, plus saturée que ce qu'un moniteur peut afficher, est
-  ramenée dans le gamut par ajout de blanc, ce qui conserve sa teinte.</p>
+  ramenée dans le gamut en ajoutant un peu de blanc du côté bleu-vert, ou par une mise à l'échelle de l'image, ce qui
+  conserve sa teinte.</p>
 <figure>
   <img width="480" height="480" src="../img/modele/young-blanc.webp" alt="Franges de Young en lumière blanche : frange centrale blanche, franges irisées de part et d'autre" loading="lazy" style="max-width:360px">
   <figcaption>Fentes de Young en lumière blanche : somme des systèmes de franges de chaque longueur d'onde, frange
@@ -219,8 +223,9 @@
 <ul>
   <li><strong>Optique parfaite</strong> : lentilles idéales, stigmatiques pour tous les plans
     (\(\tan\theta' = \tan\theta - h/f'\)) ; les montures ne diffractent pas.</li>
-  <li><strong>Optique réelle</strong> : chaque lentille est formée de deux dioptres sphériques en verre BK7 (loi de
-    Cauchy ajustée sur la formule de Sellmeier du fabricant). Les rayons sont réfractés exactement, longueur d'onde par
+  <li><strong>Optique réelle</strong> : chaque lentille est formée de deux dioptres en verre BK7, sphériques ou
+    coniques (la face hyperbolique du condenseur), d'indice donné par une loi de Cauchy ajustée sur la formule de
+    Sellmeier du fabricant. Les rayons sont réfractés exactement, longueur d'onde par
     longueur d'onde : les aberrations géométriques et chromatiques en découlent. La diffraction par le diaphragme
     d'ouverture est ajoutée au tracé.</li>
 </ul>

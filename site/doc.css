@@ -92,3 +92,34 @@ ol.legende li { margin-bottom:3px; }
   box-shadow:0 0 0 2px #08090b, 0 1px 4px #000a; pointer-events:none; }
 /* Mobile : cercle plus petit, chiffre gardé lisible (le texte ne dépend ni de line-height ni de la taille minimale du navigateur) */
 @media (max-width:600px) { .annotee .repere { width:16px; height:16px; font-size:10px; box-shadow:0 0 0 1.5px #08090b, 0 1px 3px #000a; } }
+
+/* ===== Sélecteur de version (prise-en-main.html) =====
+   La page existe en trois versions — Ordinateur, Tablette, Téléphone. Tout ce qui change d'une version à l'autre
+   porte data-pour ; les mots-clés se cumulent (data-pour="ordi tablette" : ce qui vaut pour la disposition
+   d'ordinateur, la tablette comprise). Rien de balisé n'est affiché par défaut ; la version retenue est rendue à son
+   affichage NATUREL par `revert` (inline, block, list-item, table-row…), d'après data-version posé sur <html> par le
+   script de la page. Sans script, ou avant qu'il tourne, seule la version Ordinateur reste : elle n'est jamais
+   masquée. */
+[data-pour] { display:none !important; }
+html:not([data-version]) [data-pour~="ordi"],
+html[data-version="ordi"] [data-pour~="ordi"],
+html[data-version="tablette"] [data-pour~="doigt"],
+html[data-version="tablette"] [data-pour~="tablette"],
+html[data-version="tel"] [data-pour~="doigt"],
+html[data-version="tel"] [data-pour~="tel"] { display:revert !important; }
+/* Le sélecteur lui-même : trois cases à cocher d'un groupe de boutons radio (flèches du clavier comprises). */
+.versions { display:flex; flex-wrap:wrap; align-items:center; gap:12px; margin:0 0 22px; }
+.versions-titre { font-size:12px; text-transform:uppercase; letter-spacing:.08em; color:var(--doux); font-weight:600; }
+.versions-groupe { display:inline-flex; border:1px solid var(--bord); border-radius:8px; overflow:hidden; background:var(--carte); }
+.versions-groupe input { position:absolute; width:1px; height:1px; margin:-1px; padding:0; border:0; overflow:hidden;
+  clip-path:inset(50%); }
+.versions-groupe label { padding:7px 14px; font-size:14.5px; line-height:1.25; color:var(--texte); cursor:pointer;
+  border-left:1px solid var(--bord); white-space:nowrap; user-select:none; -webkit-user-select:none; }
+.versions-groupe label:first-of-type { border-left:0; }
+.versions-groupe label:hover { color:var(--clair); }
+.versions-groupe input:checked + label { background:var(--or); color:#14110a; font-weight:620; }
+.versions-groupe input:focus-visible + label { outline:2px solid var(--or); outline-offset:-2px; }
+@media (max-width:600px) {
+  .versions { gap:8px; margin-bottom:16px; }
+  .versions-groupe label { padding:6px 10px; font-size:13px; }
+}

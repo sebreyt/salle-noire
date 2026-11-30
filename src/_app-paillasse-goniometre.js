@@ -18,6 +18,12 @@
  *    vernier et son entraînement.
  */
 (function (root) {
+  // Namespace de la coque, pris ICI : la partie sans DOM (exportée pour node) lit les désignations de gestes,
+  // et en node la coque n'est pas évaluée — la clé manque, on la complète par une désignation vide (comme
+  // `TRAD` y rend le français). Dans le navigateur, la coque est évaluée AVANT ce fichier et répond.
+  var P = root.VITRINE_PAILLASSE = root.VITRINE_PAILLASSE || { instruments: {} };
+  if (!P.geste) P.geste = function () { return ""; };
+
   "use strict";
   // Traduction : sans le moteur i18n (node, jsdom des tests, et les pages qui ne le chargent
   // pas), TRAD rend le texte français tel quel — mais il substitue quand même {0}, {1}… :
@@ -550,7 +556,7 @@
     var tourne = function (b) { return b > 0 ? TRAD("dans le sens des aiguilles d'une montre") : TRAD("dans le sens inverse des aiguilles d'une montre"); };
     if (c === "oculaire") {
       if (d.Pr < -GO_PDC2) return I("loin", TRAD("Le réticule est flou pour cet œil : son image est « au-delà de l'infini ». Enfoncer lentement l'oculaire et s'arrêter à la première netteté."),
-        TRAD("Glisser l'oculaire vers l'objectif, par petits pas (Maj : plus fin)."));
+        TRAD("Glisser l'oculaire vers l'objectif, par petits pas ({0} : plus fin).", [P.geste("precis")]));
       if (d.Pr > d.amp + GO_PDC2) return I("pres", TRAD("L'image du réticule est trop proche : même en accommodant, l'œil ne la voit pas nette. Tirer l'oculaire jusqu'au flou, puis l'enfoncer lentement jusqu'à la première netteté."),
         TRAD("Glisser l'oculaire vers l'œil."));
       if (d.Pr > SEUILS.acc) return I("force", TRAD("Le réticule n'est net qu'en accommodant fort : l'œil se fatigue vite. Tirer l'oculaire jusqu'au flou, puis l'enfoncer lentement jusqu'à la première netteté."),
@@ -565,7 +571,7 @@
         TRAD("Tourner la plate-forme {0}.", [tourne(d.beta)]));
       if (!soin) return I("flou", TRAD("L'image retour est dans le champ : tourner le tirage jusqu'à voir nets ensemble le réticule et son image retour (cliquer sur l'un puis sur l'autre : l'œil ne doit presque pas accommoder)."),
         st.eps > 0 ? TRAD("Molette de tirage de la lunette : rapprocher le réticule de l'objectif.") : TRAD("Molette de tirage de la lunette : éloigner le réticule de l'objectif."));
-      return I("parallaxe", TRAD("Nets ensemble ne suffit pas : déplacer l'œil dans le champ (Maj+glisser, ou flèches) jusqu'au bord du cercle oculaire, le champ agrandi au plus (+ au-dessus du champ). Si l'image retour bouge par rapport au réticule, ils ne sont pas dans le même plan."),
+      return I("parallaxe", TRAD("Nets ensemble ne suffit pas : déplacer l'œil dans le champ ({0}) jusqu'au bord du cercle oculaire, le champ agrandi au plus (+ au-dessus du champ). Si l'image retour bouge par rapport au réticule, ils ne sont pas dans le même plan.", [P.geste("oeil-champ")]),
         d.dRet < 0 ? TRAD("L'image retour suit l'œil : elle est plus loin que le réticule. Rapprocher le réticule de l'objectif (molette de tirage).") :
         TRAD("L'image retour va contre l'œil : elle est plus près que le réticule. Éloigner le réticule de l'objectif (molette de tirage)."));
     }
@@ -579,7 +585,7 @@
       if (st.b > 0.3e-3) return I("fente", TRAD("La fente est très large : la fermer presque, son image nette se juge mieux."), TRAD("Molette de la fente."));
       if (!soin) return I("flou", TRAD("Tourner le tirage du collimateur jusqu'à voir la fente nette en même temps que le réticule, sans toucher au tirage de la lunette : c'est elle qui sert de référence de l'infini. Collimateur déréglé, les ordres du réseau ne seraient pas nets en même temps."),
         st.eC > 0 ? TRAD("Molette de tirage du collimateur : rapprocher la fente de l'objectif.") : TRAD("Molette de tirage du collimateur : éloigner la fente de l'objectif."));
-      return I("parallaxe", TRAD("Déplacer l'œil dans le champ (Maj+glisser, ou flèches), le champ agrandi au plus : la fente ne doit pas bouger par rapport au réticule."),
+      return I("parallaxe", TRAD("Déplacer l'œil dans le champ ({0}), le champ agrandi au plus : la fente ne doit pas bouger par rapport au réticule.", [P.geste("oeil-champ")]),
         d.dFente < 0 ? TRAD("La fente suit l'œil : la rapprocher de l'objectif du collimateur (molette de tirage).") :
         TRAD("La fente va contre l'œil : l'éloigner de l'objectif du collimateur (molette de tirage)."));
     }
@@ -683,7 +689,6 @@
   // ======================================================================================================
   // ================= interface ==========================================================================
   // ======================================================================================================
-  var P = root.VITRINE_PAILLASSE = root.VITRINE_PAILLASSE || { instruments: {} };
   var EXD = 12;                                // exagération de la convergence/divergence du faisceau du collimateur (dessin seul)
   var EX = 4;                                  // exagération des déplacements de tirage et d'oculaire sur le dessin
   var R_OBJ = 120, F_MM = 175, OC_MM = 25;     // dessin en mm
@@ -709,6 +714,11 @@
 
   function creer(K) {
     var GO = root.VITRINE_GONIOMETRE, MI = root.VITRINE_MICHELSON, svg = K.svg, el = K.el;
+    // Téléphone : la vue de dessus ne montre qu'une zone à la fois, et ce qui encombre s'en va (cf. _app-paillasse-mobile.js).
+    var PHONE = !!(K.Mobile && K.Mobile.phone);
+    // Tactile : tout appareil au doigt, tablette comprise. Les DÉSIGNATIONS DE GESTES suivent ce critère-là (la
+    // tablette n'a ni molette ni clavier) ; la DISPOSITION (feuilles, barre du bas, Manipulations) suit `PHONE`.
+    var TACT = !!(K.Mobile && K.Mobile.tactile);
     var mem = K.memoire.lire(), st;
     if (mem && mem.v === 1 && mem.cache && mem.oeil && mem.oeil.h) st = mem; else st = etatDepart(GRAINE_DEPART);
     function completer() {
@@ -858,11 +868,14 @@
       gObj.innerHTML = "";
       gObj.setAttribute("transform", "rotate(" + (-psi(st) / DEG) + ")");
       if (st.plateau === "reseau") {
+        // 3 unités d'épaisseur : au doigt, un halo transparent (cf. `K.haloRect`) rend la lame et ses supports saisissables
+        K.haloRect(gObj, { x: -6, y: -27, width: 12, height: 54 }, 20);
         svg("rect", { x: -6, y: -27, width: 12, height: 6, fill: "#4b535d" }, gObj);
         svg("rect", { x: -6, y: 21, width: 12, height: 6, fill: "#4b535d" }, gObj);
         svg("rect", { x: -1.6, y: -23, width: 3.2, height: 46, fill: "#9fc6da", "fill-opacity": 0.7, stroke: "#cfe6f2", "stroke-width": 0.5 }, gObj);
         txt(gObj, 0, 40, TRAD("réseau"), "pl-lab", "middle");
       } else if (st.plateau === "miroir") {
+        K.haloRect(gObj, { x: -5, y: -28, width: 7, height: 56 }, 20);        // même halo : le miroir n'a que 7 unités de large
         svg("rect", { x: -5, y: -28, width: 4, height: 56, fill: "#3a414b" }, gObj);
         svg("rect", { x: -1, y: -27, width: 3, height: 54, fill: "#e4eaf0", stroke: "#9aa5b0", "stroke-width": 0.5 }, gObj);
         txt(gObj, 0, 42, TRAD("miroir plan"), "pl-lab", "middle");
@@ -913,7 +926,9 @@
     var VIS = {};
     function visL(id, o) { VIS[id] = K.vis(gVis, o); VIS[id].g.setAttribute("data-vis", id); return VIS[id]; }
     // molettes : tirage de la lunette (crémaillère), tirage du collimateur, largeur de fente
-    visL("tL", { nom: TRAD("tirage"), lx: 0, ly: 17, x: 0, y: 0, diam: 14, long: 10, axe: "y", stries: 14,
+    // touche: 20 — la vis est à 25 unités de l'axe du tube, qui n'a que 18 unités de demi-hauteur : un halo de 30 px
+    // (15 px de chaque côté) mordait de 10 unités sur le tube et prenait le doigt du glisser de la lunette.
+    visL("tL", { nom: TRAD("tirage"), lx: 0, ly: 17, x: 0, y: 0, diam: 14, long: 10, axe: "y", stries: 14, touche: 20,
       pos: function () { return versG(215, 25); }, rot: function () { return -st.phi / DEG; },
       tours: function () { return st.eps / PAS_TIRAGE; }, pasMolette: [1 / 40, 1 / 400],
       tourner: function (dt) { st.eps = clamp(st.eps + dt * PAS_TIRAGE, BORNES.eps[0], BORNES.eps[1]); modifie(); } });
@@ -1207,7 +1222,8 @@
       if (T.nom === "Plate-forme") return Object.keys(PLATS).map(function (k) {
         var pose = st.plateau === k;
         return { cle: "P" + k, nom: PLATS[k][0], mini: K.Dessin.svgMini({ med: k }), pose: pose,
-          a3: a3(PLATS[k][1].replace(/\.$/, ""), (pose ? TRAD("clic : le retirer (plate-forme vide)") : TRAD("clic : le poser sur la plate-forme (remplace)")) + TRAD(" · glisser sur la plate-forme : l'y poser") + TRAD(" · aussi : clic droit sur la plate-forme")) };
+          a3: a3(PLATS[k][1].replace(/\.$/, ""), (pose ? TRAD("clic : le retirer (plate-forme vide)") : TRAD("clic : le poser sur la plate-forme (remplace)")) + TRAD(" · glisser sur la plate-forme : l'y poser")
+            + TRAD(" · aussi : {0} sur la plate-forme", [K.geste("menu")])) };
       });
       if (T.nom === "Lampes") return ORDRE_LAMPES.map(function (k) {
         var pose = st.lampe === k;
@@ -1273,7 +1289,9 @@
 
     // ================= champ de la lunette =================
     var cvWrap = el("div", "pl-cv gn-cv", K.obs);
-    cvWrap.tabIndex = 0; cvWrap.setAttribute("aria-label", TRAD("Champ de la lunette : molette pour agrandir, glisser pour se déplacer, Maj + glisser pour déplacer l'œil, clic sur un objet pour le regarder"));
+    cvWrap.tabIndex = 0; cvWrap.setAttribute("aria-label",
+      TACT ? TRAD("Champ de la lunette : {0} pour agrandir, glisser pour se déplacer, glisser à deux doigts : déplacer l'œil, {1} sur un objet pour le regarder", [K.geste("zoom"), K.geste("appui")])
+        : TRAD("Champ de la lunette : {0} pour agrandir, glisser pour se déplacer, Maj + glisser pour déplacer l'œil, {1} sur un objet pour le regarder", [K.geste("zoom"), K.geste("appui")]));
     var cv = el("canvas", "", cvWrap), Wc = 440; cv.width = cv.height = Wc;
     var ctx = null, tmp = document.createElement("canvas");
     try { ctx = cv.getContext("2d"); } catch (e) { ctx = null; }
@@ -1371,6 +1389,9 @@
     // agrandi (×1 : rien à déplacer, le glisser déplace l'œil) ; Maj+glisser : l'œil, fin ; Ctrl+glisser : l'œil ;
     // molette = zoom ×1 / ×2 / ×4 autour du pointeur, un palier par cran ; double-clic = tout le champ, œil recentré ;
     // clic sur un objet = l'œil le regarde. L'accommodation forcée : son curseur (molette dessus : la coque).
+    // Au doigt, le bouton « Fin » n'a AUCUN effet sur l'œil (cf. `majReel` de la couche téléphone) : ni sur la vitesse
+    // (0,7 mm sur la largeur du champ, divisé par cinq il ne se voit plus), ni sur le choix œil / vue. Champ agrandi,
+    // c'est le glisser à DEUX doigts qui déplace l'œil (cf. `K.Mobile.observation` plus bas).
     var prC = null, ZOOMS = [1, 2, 4];
     // centre de la vue agrandie borné : le bord de la vue ne sort pas du cercle de champ (sur chaque axe)
     function poserVue(z, zc) {
@@ -1403,7 +1424,8 @@
     cvWrap.addEventListener("pointerdown", function (ev) {
       if (ev.button) return;
       prC = versChamp(ev); prC.bouge = false; prC.cx = ev.clientX; prC.cy = ev.clientY;
-      prC.oeil = st.zoom === 1 || ev.shiftKey || ev.ctrlKey; prC.k = ev.shiftKey ? 0.2 : 1;
+      prC.oeil = st.zoom === 1 || (K.Mobile && K.Mobile.majReel ? K.Mobile.majReel(ev) : ev.shiftKey) || ev.ctrlKey;
+      prC.k = (K.Mobile && K.Mobile.majReel ? K.Mobile.majReel(ev) : ev.shiftKey) ? 0.2 : 1;
       try { cvWrap.setPointerCapture(ev.pointerId); } catch (e) {}
       cvWrap.focus({ preventScroll: true }); ev.preventDefault();
     });
@@ -1478,13 +1500,15 @@
       // − ×N + Tout le champ : paliers ×1, ×2, ×4 autour du centre de la vue ; Tout le champ = ×1, œil recentré
       var zb = el("span", "pl-obs-b", T), k_ = K.k;
       var bM = K.bouton(zb, "−", function () { zoomerChamp(-1); }, "pl-btn-p");
-      bM.disabled = st.zoom === 1; bM.setAttribute("data-a3", TRAD("<b>Moins grand</b> — palier précédent (×4 → ×2 → ×1) · touche {0}", [k_("−")]));
+      bM.disabled = st.zoom === 1; bM.setAttribute("data-a3",
+        TRAD("<b>Moins grand</b> — palier précédent (×4 → ×2 → ×1){0}", [K.geste("touche-moins")]));
       el("span", "pl-obs-n gn-zoom", zb, "×" + st.zoom);
       var bP = K.bouton(zb, "+", function () { zoomerChamp(1); }, "pl-btn-p");
-      bP.disabled = st.zoom === 4; bP.setAttribute("data-a3", TRAD("<b>Plus grand</b> — palier suivant (×1 → ×2 → ×4) autour du centre : les détails fins (flou, parallaxe, doublet) ne se voient qu'agrandis · touche {0}", [k_("+")]));
+      bP.disabled = st.zoom === 4; bP.setAttribute("data-a3",
+        TRAD("<b>Plus grand</b> — palier suivant (×1 → ×2 → ×4) autour du centre : les détails fins (flou, parallaxe, doublet) ne se voient qu'agrandis{0}", [K.geste("touche-plus")]));
       var bT = K.bouton(zb, TRAD("Tout le champ"), toutLeChamp, "pl-btn-p");
       bT.setAttribute("aria-pressed", st.zoom === 1 ? "true" : "false");
-      bT.setAttribute("data-a3", TRAD("<b>Tout le champ</b> — ×1, œil recentré, comme à l'œil · double-clic dans le champ · touche {0}", [k_("0")]));
+      bT.setAttribute("data-a3", TRAD("<b>Tout le champ</b> — ×1, œil recentré, comme à l'œil{0}", [K.geste("tout-champ")]));
       etatOeil = el("span", "pl-obs-n gn-etat", Pd);
       var ac = el("span", "gn-acc", Pd);
       el("span", "pl-acc-l", ac, TRAD("Accommoder : loin"));
@@ -1494,7 +1518,8 @@
       el("span", "pl-acc-l", ac, TRAD("près"));
       bLibre = K.bouton(ac, TRAD("Œil libre"), function () { viser(st.oeil.cible || "reticule"); majEtat(); }, "pl-btn-p");
       bLibre.setAttribute("data-a3", TRAD("<b>Œil libre</b> — l'œil cesse de suivre le curseur et regarde de nouveau l'objet désigné"));
-      curAcc.setAttribute("data-a3", TRAD("<b>Accommoder</b> — forcer l'accommodation de l'œil : glisser, ou molette dessus (Maj : fin · Ctrl : gros)"));
+      curAcc.setAttribute("data-a3", TACT ? TRAD("<b>Accommoder</b> — forcer l'accommodation de l'œil : glisser (bouton Fin : finement)")
+        : TRAD("<b>Accommoder</b> — forcer l'accommodation de l'œil : glisser, ou molette dessus (Maj : fin · Ctrl : gros)"));
       // l'œil choisi (descendu de la boîte, comme le bloc de l'œil du banc)
       var oc = el("span", "gn-oeil", Pd); el("span", "pl-acc-l", oc, TRAD("Œil"));
       var sg = K.seg(oc, Object.keys(NOMS_OEIL).map(function (k) { return [k, NOMS_OEIL[k], TITRES_OEIL[k]]; }), st.oeil.type, function (k) {
@@ -1533,7 +1558,7 @@
     // clic sur lui ou Échap : fermé
     var GV = el("div", "gn-vern-grand", gauche); GV.hidden = true;
     var GVs = svg("svg", { viewBox: "0 0 1000 250" }, GV);
-    el("p", "gn-vern-grand-l", GV, TRAD("Vernier agrandi · clic ou Échap : fermer"));
+    el("p", "gn-vern-grand-l", GV, TRAD("Vernier agrandi · {0} : fermer", [K.geste("fermer")]));
     function vernierGrand(o) { vz = o; GV.hidden = !o; LP.style.cursor = o ? "zoom-out" : "zoom-in"; sale.loupe = true; }
     LP.addEventListener("click", function () { vernierGrand(!vz); });
     GV.addEventListener("click", function () { vernierGrand(false); });
@@ -1575,7 +1600,7 @@
       svg("rect", { x: 0, y: 0, width: 440, height: 150, fill: "#0c0e11" }, cadre);
       traceVernier(cadre, R, 440, 26, 27, 1, "gn-vern-n", "gn-vern-d");
       svg("rect", { x: 4, y: 4, width: 432, height: 128, rx: 10, fill: "none", stroke: "#3a414a", "stroke-width": 2 }, LP);
-      txt(LP, 8, 146, (train != null ? TRAD("Entraînement, position tirée au hasard · ") : TRAD("Loupe du vernier de la lunette · ")) +
+      txt(LP, 8, 146, (train != null ? TRAD("Entraînement, position tirée au hasard · ") : TRAD("Vernier de la lunette · ")) +
         TRAD("cercle au demi-degré, vernier de 30 divisions · clic : {0}", [(vz ? TRAD("fermer") : TRAD("agrandir"))]), "pl-loupe-l");
       if (!vz) return;
       // en grand : tout le vernier (14,5°) et un peu de cercle de part et d'autre, chiffres lisibles
@@ -1652,6 +1677,20 @@
       ["visible", TRAD("sans"), TRAD("<b>Œil simulé : sans</b> — le champ est exposé pour être bien visible, quelle que soit la lumière reçue")]],
       function () { return reelle() ? "reelle" : "visible"; }, poserLumi);
     el("span", "bc-pousse", L1);
+    // « Fichier ▾ » : le réglage affiché en .json (nom horodaté), ou un réglage rouvert — le même état que « Copier le
+    // réglage actuel » du panneau prof, relu par le même chemin (`PR.ouvrir`), donc sans le cahier de mesures : il
+    // reste celui de l'écran. L'ouverture vide la pile d'annulations, comme tout chargement de réglage.
+    // `PR` (le panneau prof) est construit plus bas dans le montage : ses deux fonctions ne sont appelées qu'au clic.
+    K.fichierEtat(L1, {
+      instrument: "goniometre", nom: function () { return "goniometre"; },
+      capturer: function () { return PR.etat(); }, lire: function (o) { return PR.ouvrir(o); },
+      a3: TRAD("<b>Fichier</b> — enregistrer le réglage affiché dans un fichier, ou rouvrir un réglage enregistré"),
+      enregistrer: TRAD("Enregistrer le réglage…"),
+      a3Enregistrer: TRAD("<b>Enregistrer le réglage</b> — lunette, collimateur, plate-forme, source et œil, dans un fichier .json (le cahier de mesures a son propre export)"),
+      ouvrir: TRAD("Ouvrir un réglage…"),
+      a3Ouvrir: TRAD("<b>Ouvrir un réglage</b> — remplace le goniomètre affiché par celui du fichier"),
+      ouvert: TRAD("<b>Réglage ouvert</b> — {0}"), refuse: TRAD("<b>Réglage non ouvert</b> — {0}")
+    });
     var CA = K.cahier({ fichier: "cahier-goniometre.csv", lire: function () { return st.cahier; }, ecrire: function (L) { st.cahier = L; K.modifie(); } });
     var bProf = K.boutonsFin(L1, { cahier: CA, gestes: function () { return GESTES; },
       prof: { lab: TRAD("Prof"), f: function () { PR.panneau.basculer(); }, visible: K.estProf(), a3: TRAD("<b>Mode prof</b> — valeurs cachées, configurations types, projection, réglage à transmettre") } }).prof;
@@ -1676,7 +1715,7 @@
         if (Math.hypot(p.x, p.y) < 60) return TRAD("<b>Plate-forme</b> ({0}) — {1} · clic droit : changer d'objet · on y lâche une carte de l'étagère", [nomPlateau(), ROT]);
         var l = versL(p), xr = xRet(), xo = xOc();
         if (l.x > xr + 3 && l.x < xo + 17 && Math.abs(l.y) < 14) return TRAD("<b>Oculaire</b> — glisser le long de la lunette, ou molette dessus (Maj : fin · Ctrl+Maj : ultrafin · Ctrl : gros) : le réticule net pour son œil");
-        if (l.x > 16 && l.x < xo + 17 && Math.abs(l.y) < 22) return TRAD("<b>Lunette</b> — {0} · lecture : loupe du vernier sous le champ", [ROT]);
+        if (l.x > 16 && l.x < xo + 17 && Math.abs(l.y) < 22) return TRAD("<b>Lunette</b> — {0} · lecture : vernier sous le champ", [ROT]);
         if (p.x < -110 && p.x > xFente() - 10 && Math.abs(p.y) < 22) return TRAD("<b>Collimateur</b> — fixe · on y lâche un filtre, devant la fente");
       }
       return TRAD("<b>Goniomètre</b> vu de dessus — glisser la lunette ou la plate-forme pour les tourner · faire rouler les molettes · clic sur la lampe : changer, éteindre · {0} : tous les gestes", [k_("?")]);
@@ -1684,7 +1723,7 @@
     function survol(t) {
       if (D.contains(t)) return survolDessin(t);
       if (cvWrap.contains(t)) return TRAD("<b>Champ de la lunette</b> — molette : ×1, ×2, ×4 autour du pointeur · glisser : se déplacer dans le champ agrandi (au ×1 : l'œil) · Maj+glisser : l'œil, fin (Ctrl+glisser : moins fin) · clic sur un objet : l'œil le regarde · double-clic : tout le champ · {0} (champ choisi) : l'œil", [k_("← → ↑ ↓")]);
-      if (t === LP || LP.contains(t)) return TRAD("<b>Loupe du vernier</b> — clic : le vernier entier en grand (clic ou Échap : fermer) · lire, taper la lecture, « Vérifier ma lecture »");
+      if (t === LP || LP.contains(t)) return TRAD("<b>Vernier de la lunette</b> — clic : le vernier entier en grand (clic ou Échap : fermer) · lire, taper la lecture, « Vérifier ma lecture »");
       if (GV.contains(t)) return TRAD("<b>Vernier agrandi</b> — clic ou Échap : fermer");
       if (GP.contains(t)) return TRAD("<b>Gros plan</b> — pastilles : une seule couleur tracée · barre de titre : le déplacer · × : le fermer");
       if (LR.contains(t)) return TRAD("<b>Loupe du réticule</b> — où se forme l'image, par rapport au réticule et au plan que l'œil voit net · barre de titre : la déplacer");
@@ -1694,25 +1733,46 @@
       return null;
     }
     K.gestes({ survol: survol, suivre: function (t) { return D.contains(t); }, defaut: function () {
+      // Au doigt, ni survol, ni Ctrl+Z : l'appui remplace le clic, l'appui long le clic droit, et l'annulation est le
+      // bouton ↺ du bandeau. Dès qu'il y a une souris, la ligne reste celle de l'ordinateur.
+      if (TACT) return TRAD("<b>Goniomètre</b> — glisser la lunette ou la plate-forme pour les tourner · appui sur la lampe : changer, éteindre · appui long sur la plate-forme : changer d'objet · appui sur la petite lampe de la lunette : réticule éclairé ou lame relevée · {0} : tous les gestes · ↺, dans le bandeau : annuler", [k_("?")]);
       return TRAD("<b>Goniomètre</b> — glisser la lunette ou la plate-forme pour les tourner · clic sur la lampe : changer, éteindre · clic droit sur la plate-forme : changer d'objet · clic sur la petite lampe de la lunette : réticule éclairé ou lame relevée · survoler un organe : ses gestes · {0} : tous les gestes et raccourcis · {1} : annuler",
         [k_("?"), k_(TRAD("Ctrl+Z"))]);
     } });
     K.lecture.setAttribute("data-a3", TRAD("<b>Lecture du vernier</b> — taper degrés et minutes, puis « Vérifier ma lecture » : jamais la valeur, seulement l'écart · « S'entraîner » : une autre position à lire"));
+    // Panneau « ? » : tous les gestes, par zone (mêmes textes que la ligne des gestes). Au doigt, il n'y a
+    // ni molette, ni clavier, ni survol : les lignes qui n'ont pas d'équivalent tactile quittent le panneau
+    // sur téléphone, et le réglage fin s'y dit avec le bouton Fin (le Maj du téléphone).
     var GESTES = {
-      [TRAD("Goniomètre")]: [[TRAD("glisser la lunette, la plate-forme"), TRAD("la tourner (Maj : dix fois plus lent · Ctrl+Maj : cent fois)")], [TRAD("molette dessus"), TRAD("10′ par cran (Maj 1′ · Ctrl+Maj 0,1′ · Ctrl 100′)")],
-        [TRAD("molettes de tirage, de fente"), TRAD("les faire rouler (glisser ou molette ; Maj : fin)")], [TRAD("oculaire"), TRAD("glisser le long de la lunette, ou molette dessus (Maj : fin · Ctrl+Maj : ultrafin · Ctrl : gros)")],
+      [TRAD("Goniomètre")]: [[TRAD("glisser la lunette, la plate-forme"), TRAD("la tourner ({0})", [K.geste("tourner-lent")])],
+        [K.geste("lunette"), TRAD("10′ par cran ({0})", [K.geste("lunette-pas")])],
+        [PHONE ? TRAD("boutons de tirage, de fente") : TRAD("molettes de tirage, de fente"),
+          TACT ? TRAD("les faire tourner du doigt (Fin : fin)") : TRAD("les faire rouler (glisser ou molette ; Maj : fin)")],
+        [TRAD("oculaire"), TACT ? TRAD("glisser le long de la lunette (Fin : ultrafin)") : TRAD("glisser le long de la lunette, ou molette dessus (Maj : fin · Ctrl+Maj : ultrafin · Ctrl : gros)")],
         [TRAD("clic sur la lampe (ou sa pastille)"), TRAD("le menu des lampes ; Éteindre / Allumer")], [TRAD("clic sur la petite lampe de la lunette"), TRAD("réticule éclairé ↔ lampe éteinte et lame relevée")],
-        [TRAD("clic droit sur la plate-forme"), TRAD("le menu des objets : réseau, miroir, prisme, ou l'ôter")],
+        [TRAD("{0} sur la plate-forme", [K.geste("menu")]), TRAD("le menu des objets : réseau, miroir, prisme, ou l'ôter")],
         [TRAD("Faisceau, Loupe du réticule, Gros plan"), TRAD("les trois aides : la lumière de la fente à l'œil ; où se forme l'image dans la lunette ; la plate-forme de près (panneaux déplaçables par leur titre)")]],
       [TRAD("Étagère")]: [[TRAD("carte : clic"), TRAD("la poser (remplace) ; sur la carte posée (surlignée) : la retirer")], [TRAD("carte : glisser"), TRAD("sur la plate-forme, la lampe, le collimateur : l'y poser ; ailleurs : rien")],
         [TRAD("onglets"), TRAD("Plate-forme · Lampes · Filtres et diaphragmes (filtres : devant la fente ; diaphragmes : devant le réseau)")], [TRAD("▾, Éléments ▴"), TRAD("replier l'étagère, la rouvrir")]],
-      [TRAD("Champ")]: [[TRAD("molette"), TRAD("×1, ×2, ×4 autour du pointeur")], [TRAD("− + Tout le champ"), TRAD("palier précédent, suivant ; ×1 et œil recentré")], [TRAD("glisser"), TRAD("se déplacer dans le champ agrandi (au ×1 : l'œil)")],
-        [TRAD("Maj+glisser"), TRAD("déplacer l'œil, fin (Ctrl+glisser : moins fin ; ou flèches)")], [TRAD("clic sur un objet"), TRAD("l'œil le regarde")], [TRAD("double-clic"), TRAD("tout le champ, œil recentré")],
-        [TRAD("Accommoder, Œil libre, Œil"), TRAD("sous le champ : forcer l'accommodation, la rendre à l'œil, choisir l'œil")], [TRAD("vernier"), TRAD("loupe (clic : en grand), lecture, « Vérifier ma lecture », « S'entraîner »")],
-        [TRAD("étapes"), TRAD("clic : les indices visent cette étape ; un second clic : choix automatique")], [TRAD("Manipulations (en bas)"), TRAD("ce que montre un goniomètre : ouvrir une manipulation, « Un indice » aide alors sur elle")], [TRAD("Un indice"), TRAD("ce qu'il faut regarder, et pourquoi ; un second clic : l'organe et le sens du geste ; jamais de valeur")]],
-      [TRAD("Clavier")]: [[TRAD("flèches (champ choisi)"), TRAD("déplacer l'œil (Maj : fin)")], ["+ − 0", TRAD("palier du champ, tout le champ")], ["F, L, G", TRAD("aides « Faisceau », « Loupe du réticule », « Gros plan »")], ["?", TRAD("ce panneau")],
-        [TRAD("Échap"), TRAD("fermer ce panneau, un menu, le vernier agrandi")], [TRAD("Ctrl+Z, Ctrl+Maj+Z"), TRAD("annuler, rétablir (un glisser ou un tour de molette d'un coup ; le cahier n'est jamais annulé)")]]
+      [TRAD("Champ")]: [[K.geste("zoom"), TACT ? TRAD("×1, ×2, ×4 autour du centre") : TRAD("×1, ×2, ×4 autour du pointeur")],
+        [TRAD("− + Tout le champ"), TRAD("palier précédent, suivant ; ×1 et œil recentré")], [TRAD("glisser"), TRAD("se déplacer dans le champ agrandi (au ×1 : l'œil)")],
+        [K.geste("oeil-champ-court"), TACT ? TRAD("déplacer l'œil (au ×1, un doigt suffit)") : TRAD("déplacer l'œil, fin (Ctrl+glisser : moins fin ; ou flèches)")], [TRAD("clic sur un objet"), TRAD("l'œil le regarde")]]
+        .concat(TACT ? [] : [[TRAD("double-clic"), TRAD("tout le champ, œil recentré")]])
+        .concat([[TRAD("Accommoder, Œil libre, Œil"), PHONE ? TRAD("dans la feuille Observation : forcer l'accommodation, la rendre à l'œil, choisir l'œil") : TRAD("sous le champ : forcer l'accommodation, la rendre à l'œil, choisir l'œil")],
+          [TRAD("vernier"), PHONE ? TRAD("dans la feuille Observation : vernier (appui : en grand), lecture, « Vérifier ma lecture », « S'entraîner »")
+            : TACT ? TRAD("vernier (appui : en grand), lecture, « Vérifier ma lecture », « S'entraîner »")
+              : TRAD("vernier (clic : en grand), lecture, « Vérifier ma lecture », « S'entraîner »")]])
+        // la rangée des étapes et l'indice restent affichés au doigt (remontés au-dessus de la barre) ; le bouton
+        // des manipulations guidées, lui, reste dans la rangée masquée — d'où l'ordre : étapes, manipulations,
+        // indice à l'ordinateur, étapes puis indice au doigt
+        .concat([[TRAD("étapes"), TRAD("clic : les indices visent cette étape ; un second clic : choix automatique")]])
+        .concat(PHONE ? [] : [[TRAD("Manipulations (en bas)"), TRAD("ce que montre un goniomètre : ouvrir une manipulation, « Un indice » aide alors sur elle")]])
+        .concat([[TRAD("Un indice"), TRAD("ce qu'il faut regarder, et pourquoi ; un second clic : l'organe et le sens du geste ; jamais de valeur")]])
     };
+    // Le clavier n'existe pas au doigt : sa zone entière quitte le panneau sur tout appareil tactile.
+    if (!TACT) GESTES[TRAD("Clavier")] = [[TRAD("flèches (champ choisi)"), TRAD("déplacer l'œil (Maj : fin)")], ["+ − 0", TRAD("palier du champ, tout le champ")], ["F, L, G", TRAD("aides « Faisceau », « Loupe du réticule », « Gros plan »")], ["?", TRAD("ce panneau")],
+      [TRAD("Échap"), TRAD("fermer ce panneau, un menu, le vernier agrandi")], [TRAD("Ctrl+Z, Ctrl+Maj+Z"), TRAD("annuler, rétablir (un glisser ou un tour de molette d'un coup ; le cahier n'est jamais annulé)")]];
+
     // Touches F, ?, + − 0, où qu'en soit le focus, sauf dans un champ.
     function toucheBandeau(ev) {
       var t = ev.target;
@@ -1864,19 +1924,27 @@
         if (!msg) msg = el("span", "pl-prof-msg", rg); msg.textContent = t;
         clearTimeout(tMsg); tMsg = setTimeout(function () { msg.textContent = ""; }, 2000);
       }
-      PR.texteEtat = function () {
-        var o = {}; Object.keys(st).forEach(function (k) { if (k !== "cahier") o[k] = st[k]; });
-        return "goniometre-etat " + JSON.stringify(o);
-      };
-      PR.charger = function (txt) {
-        var t = String(txt || "").trim().replace(/^goniometre-etat\s*/, ""), o = null;
-        try { o = JSON.parse(t); } catch (e) {}
-        if (!o || o.v !== 1 || !o.cache || !o.oeil || !o.oeil.h) return false;
-        o.cahier = st.cahier; st = o; completer(); anim = null; oublierIndice();
+      // L'état complet sans le cahier de mesures (il a son propre export CSV). C'est cet état que reçoit un fichier
+      // .json de réglage.
+      PR.etat = function () { var o = {}; Object.keys(st).forEach(function (k) { if (k !== "cahier") o[k] = st[k]; }); return o; };
+      PR.texteEtat = function () { return "goniometre-etat " + JSON.stringify(PR.etat()); };
+      // Relit un réglage (texte du panneau prof, ou état d'un fichier .json) ; null si chargé, sinon la raison du
+      // refus — l'appareil n'a alors pas bougé. Un état d'une version antérieure (clés en moins) est complété par les
+      // valeurs de départ de SA graine, puis par `completer` : le même chemin que la relecture du `localStorage`.
+      function chargerTexte(txt) {
+        var o = null;
+        if (typeof txt === "string") { try { o = JSON.parse(txt.trim().replace(/^goniometre-etat\s*/, "")); } catch (e) {} }
+        else o = txt;
+        if (!o || typeof o !== "object") return TRAD("fichier illisible");
+        if (o.v !== 1 || !o.cache || !o.oeil || !o.oeil.h) return TRAD("ce fichier n'est pas un réglage du goniomètre");
+        var base = etatDepart(o.graine != null ? o.graine : st.graine), k;
+        for (k in base) if (o[k] === undefined) o[k] = base[k];
+        delete o.instrument; o.cahier = st.cahier; st = o; completer(); anim = null; oublierIndice();
         F = {}; analyser.pret = false; dessinerFixe(); dessinerGraine(); rafraichir(); K.sauverMaintenant(); analyser();
         if (K.oublierAnnulations) K.oublierAnnulations();
-        return true;
-      };
+        return null;
+      }
+      PR.charger = function (t) { return !chargerTexte(t); }; PR.ouvrir = chargerTexte;
       K.bouton(rg, TRAD("Copier le réglage actuel"), function () {
         var txt = PR.texteEtat();
         var ok = function () { dire(TRAD("copié dans le presse-papier")); }, ko = function () { montrerZone(txt); dire(TRAD("Ctrl+C pour copier")); };
@@ -1959,6 +2027,28 @@
       if (n !== Wc) { Wc = n; cv.width = cv.height = n; fin = false; sale.champ = true; }
     }
     D.setAttribute("viewBox", VB.x + " " + VB.y + " " + VB.w + " " + VB.h);
+    // Téléphone : la vue de dessus s'ouvre sur le plateau ET sur le collimateur, fente et tirage compris — un cadrage
+    // serré sur le seul plateau laissait le tirage du collimateur (tC) à x = −6 px et sa fente à x = −86 px, donc
+    // hors du dessin et intouchables avant d'avoir deviné qu'on peut déplacer la vue. La lunette tourne, aucun cadre
+    // ne peut la suivre : le doigt fait le reste (pincement, déplacement sur le fond).
+    if (PHONE) K.Mobile.cadrer([-355, -245, 555, 505]);
+    // Tactile (téléphone ET tablette) : deux doigts sur le champ de la lunette font ce que font les boutons
+    // ×1/×2/×4. Le champ n'a que ces trois paliers, mais la couche envoie un pincement CONTINU (fraction de pas) :
+    // on accumule, et on ne change de palier que lorsque le compte y est — un cran par 30 % d'écart des doigts,
+    // sans perdre les miettes.
+    if (TACT) {
+      var restePince = 0;
+      // deux doigts déplacés ensemble : l'œil, à tout zoom (même échelle que le glisser d'un doigt au ×1)
+      K.Mobile.observation({ pincer: function (dn, c, d) {
+        if (d) bougerOeil(d.x * 1.2e-5, -d.y * 1.2e-5);
+        if (!dn) return;
+        restePince += dn;
+        var k = Math.trunc(restePince);
+        if (!k) return;
+        restePince -= k;
+        zoomerChamp(k, null);
+      } });
+    }
     return {
       viewBox: VB.x + " " + VB.y + " " + VB.w + " " + VB.h,
       reservePied: 176,      // place gardée au pied (texte, lecture) pour calculer la taille de l'image : voir `redim` de la coque

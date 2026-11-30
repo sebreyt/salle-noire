@@ -20,8 +20,10 @@
  * bandeau du haut à trois lignes (`bandeau`, créé à la demande : grille `.pl-a-haut`), aides en bascules, ligne des
  * gestes (`gestes` : l'instrument fournit ses textes) et panneau « ? » (`panneauGestes`), sélecteur segmenté, curseur,
  * menus déroulants et clic droit (`deroulant`, `ouvrirCtx`, Échap par `surEchap`), étagère (`etagere`, dans le flux
- * ou flottante et escamotable), pastilles réglables (`pastilles` : molette et glisser vertical), repères A et B des
- * courbes de capteurs (`reperes` : poser, glisser, relire ; `piedReperes` : bouton et lecture au pied du panneau) et le
+ * ou flottante et escamotable), pastilles réglables (`pastilles` : molette et glisser vertical), vocabulaire des
+ * gestes (`geste` : la désignation au doigt ou à la souris, pour qu'une aide n'écrive qu'une fois sa phrase), état
+ * dans un fichier (`fichierEtat` : bouton « Fichier ▾ », téléchargement et sélecteur, pour les trois instruments), repères
+ * A et B des courbes de capteurs (`reperes` : poser, glisser, relire ; `piedReperes` : bouton et lecture au pied du panneau) et le
  * module `Dessin` (miniatures, profils, vues de dessus ; P.Dessin, sans la `figure` de chaque instrument).
  */
 (function (root) {
@@ -498,15 +500,103 @@
     return R;
   }
 
+  // Pastille de touche clavier (`<kbd>` stylée), posée au niveau du module : la table des gestes ci-dessous
+  // s'en sert, et `monter` aussi.
+  function k_(t) { return "<span class=\"k\">" + t + "</span>"; }
+// ----- vocabulaire des gestes : une phrase, le geste en paramètre -----
+// Une aide disait le même geste DEUX fois, au doigt et à la souris ; les deux phrases divergeaient à la
+// première correction, l'anglais avec elles. Elles n'en font plus qu'une : le creux est rempli par
+// `K.geste(nom)`, qui rend la désignation de l'appareil COURANT (au doigt si l'appareil est tactile — le
+// critère de `tactile()`, PAS celui de `phone()` : une tablette est tactile en disposition d'ordinateur —, à
+// la souris sinon). Les entrées sont nommées par ce que FAIT le geste ; quand
+// les instruments ne disent pas la même chose à la souris (« Maj+glisser », « Maj + glisser »,
+// « Maj+glisser, ou flèches »), il y a DEUX entrées : on n'uniformise pas un texte en silence.
+//
+// Une entrée est l'une de ces deux choses, JAMAIS un morceau de phrase :
+//   - une DÉSIGNATION, complète et autonome, qui tient telle quelle dans le creux de n'importe quelle
+//     phrase (« Maj+glisser », « pincer à deux doigts », « Maj : fin · Ctrl+Maj : ultrafin », « Fin : 1′ ») :
+//     son unité, sa ponctuation et ses parenthèses sont DEDANS, jamais coupées par la phrase hôte, et elle
+//     ne porte aucun mot de liaison de celle-ci ;
+//   - un COMPLÉMENT facultatif PROPRE À LA SOURIS, complet lui aussi (« · touche + », «, ou Suppr »,
+//     « (Ctrl+clic : plusieurs) »), vide au doigt — la phrase hôte doit rester correcte quand il est vide.
+// Une entrée vide veut donc dire « ce geste n'existe pas de ce côté » (un raccourci clavier n'a pas
+// d'équivalent au doigt), pas « la phrase reprend derrière ».
+//
+// Une phrase que cela ne paramètre pas sans la tordre (grammaire du doigt différente, « pour » d'un côté et
+// « : » de l'autre, un mot ou une unité à cheval sur le creux) reste écrite DEUX FOIS, entière, dans
+// l'instrument, et le critère de la phrase DÉCIDE de son contenu : une DÉSIGNATION DE GESTE suit l'appareil
+// tactile (`TAC` dans le Michelson, `TACT` ailleurs), ce qui parle de la DISPOSITION (feuille, barre du bas,
+// ligne de panneau qui n'existe pas au téléphone) suit `phone()` (`TEL` dans les fonctions du module), et ce
+// qui mêle les deux se dit en trois cas : ordinateur, tablette (tactile en disposition d'ordinateur),
+// téléphone. C'est plus long, mais chaque phrase se relit, se corrige et se traduit seule — un fragment, non.
+var GESTES = {
+  // désignations, valables des deux côtés (ou propres à un côté quand le geste n'existe que là)
+  appui: { souris: TRAD("clic"), doigt: TRAD("appui") },
+  menu: { souris: TRAD("clic droit"), doigt: TRAD("appui long") },
+  fermer: { souris: TRAD("clic ou Échap"), doigt: TRAD("appui") },
+  repere: { souris: TRAD("Clic"), doigt: TRAD("Un appui") },
+  zoom: { souris: TRAD("molette"), doigt: TRAD("pincer à deux doigts") },
+  "zoom-image": { souris: TRAD("molette sur l'image"), doigt: TRAD("pincer à deux doigts") },
+  "zoom-image-autour": { souris: TRAD("molette sur l'image, autour du pointeur"), doigt: TRAD("pincer à deux doigts, autour des doigts") },
+  "oeil-champ": { souris: TRAD("Maj+glisser, ou flèches"), doigt: TRAD("glisser à deux doigts") },
+  "oeil-champ-court": { souris: TRAD("Maj+glisser"), doigt: TRAD("glisser à deux doigts") },
+  "oeil-image": { souris: TRAD("Maj+glisser : l'œil, fin · Ctrl+glisser : l'œil, vite"), doigt: TRAD("deux doigts déplacés ensemble : l'œil") },
+  precis: { souris: TRAD("Maj"), doigt: TRAD("Fin") },
+  // étiquettes de réglage fin : « touche : effet », complètes et refermées de chaque côté
+  "precis-decentrer": { souris: TRAD("Maj : fin · Ctrl+Maj : ultrafin"), doigt: TRAD("Fin : fin") },
+  "precis-pastille": { souris: TRAD("Maj : fin · Ctrl : gros"), doigt: TRAD("Fin : fin") },
+  "tourner-lent": { souris: TRAD("Maj : dix fois plus lent · Ctrl+Maj : cent fois"), doigt: TRAD("Fin : dix fois plus lent") },
+  "lunette-pas": { souris: TRAD("Maj 1′ · Ctrl+Maj 0,1′ · Ctrl 100′"), doigt: TRAD("Fin : 1′") },
+  pastille: { souris: TRAD("molette ou glisser vertical"), doigt: TRAD("glisser vertical") },
+  "iris-bas": { souris: TRAD("molette vers le bas sur sa pastille, ou la glisser vers le bas"), doigt: TRAD("la glisser vers le bas sur sa pastille") },
+  "iris-haut": { souris: TRAD("molette vers le haut sur sa pastille, ou la glisser vers le haut"), doigt: TRAD("la glisser vers le haut sur sa pastille") },
+  chariot: { souris: TRAD("Ctrl+Maj et molette"), doigt: TRAD("Fin et glisser") },
+  "accommoder-image": { souris: TRAD("molette sur l'image"), doigt: TRAD("curseur de la feuille Observation") },
+  lunette: { souris: TRAD("molette dessus"), doigt: TRAD("glisser sur la lunette") },
+  // compléments facultatifs, souris seulement (vides au doigt : la phrase hôte reste entière)
+  "oeil-fin": { souris: TRAD(" (Maj : fin · Ctrl+Maj : ultrafin)"), doigt: "" },
+  suppr: { souris: TRAD(", ou Suppr"), doigt: "" },
+  "suppr-filtre": { souris: TRAD(", ou Suppr quand le filtre est choisi"), doigt: "" },
+  "touche-suppr": { souris: TRAD(" · {0}", [k_(TRAD("Suppr"))]), doigt: "" },
+  "touche-echap": { souris: TRAD(" · Échap : annuler"), doigt: "" },
+  "touche-moins": { souris: TRAD(" · touche {0}", [k_("−")]), doigt: "" },
+  "touche-plus": { souris: TRAD(" · touche {0}", [k_("+")]), doigt: "" },
+  "tout-champ": { souris: TRAD(" · double-clic dans le champ · touche {0}", [k_("0")]), doigt: "" },
+  "valider-saisie": { souris: TRAD(" (Entrée valide, Échap annule)"), doigt: "" },
+  plusieurs: { souris: TRAD(" (Ctrl+clic : plusieurs)"), doigt: "" },
+  recentrer: { souris: TRAD(" (double-clic : recentrer)"), doigt: "" },
+  "lampe-loin": { souris: TRAD(" (ou ↓ quand elle est choisie)"), doigt: "" },
+  "lampe-pres": { souris: TRAD(" (ou ↑ quand elle est choisie)"), doigt: "" },
+  "vis-molette-haut": { souris: TRAD(" (ou molette vers le haut)"), doigt: "" },
+  "vis-molette-bas": { souris: TRAD(" (ou molette vers le bas)"), doigt: "" }
+};
+// `TACTILE` est posé par `monter` (critère de `tactile()` : pointeur grossier ou écran tactile, que la couche
+// tactile soit active ou non — une tablette compte) : la table est au niveau du module, elle ne voit pas `MOB`.
+var TACTILE = false;
+function geste(nom) {
+  var g = GESTES[nom];
+  return g ? (TACTILE ? g.doigt : g.souris) : "";
+}
+// Nom affichable d'un instrument, pour refuser le fichier d'un autre (« ce fichier est un réglage d'un autre
+// instrument (Goniomètre) ») : les trois identifiants écrits dans les fichiers, et rien d'autre.
+function nomInstrumentFichier(id) {
+  return id === "michelson" ? TRAD("Michelson") : id === "goniometre" ? TRAD("Goniomètre")
+    : id === "banc" ? TRAD("Banc") : String(id);
+}
+
   function monter(ctx) {
     var meta = ctx.meta || {};
     var scene = ctx.scene, pane = scene.closest ? scene.closest(".pane-exp") : null;
     var fab = P.instruments[meta.instrument || "michelson"];
     if (pane) pane.classList.add("paillasse-on");
     var R = el("div", "pl", pane || scene);
+    // Couche téléphone (_app-paillasse-mobile.js) : elle classe la racine (`pl-tactile`, `pl-phone`) et arme les
+    // gestes tactiles AVANT les écouteurs ci-dessous. Sur un appareil à souris, elle ne fait rien.
+    var MOB = P.Mobile ? P.Mobile.creer(R) : null;
+    TACTILE = tactile();    // les désignations de gestes (table du module) suivent l'appareil de CETTE paillasse
     // Écran étroit (même seuil que le reste de la page) : message au lieu de la paillasse. Pas de dépendance au
     // code commun des autres apps : le site public des instruments ne le charge pas.
-    if (root.matchMedia && root.matchMedia("(max-width:900px)").matches) {
+    if (!(MOB && MOB.phone) && root.matchMedia && root.matchMedia("(max-width:900px)").matches) {
       R.classList.add("pl-etroit");
       el("p", "pl-msg", R, TRAD("Cette paillasse virtuelle s'ouvre sur un <b>ordinateur</b> : on y tourne les vis à la souris, devant un grand écran."));
       return { stop: function () { R.remove(); if (pane) pane.classList.remove("paillasse-on"); } };
@@ -536,10 +626,27 @@
     //       goniomètre) ; elle est alors dessinée tournée, roule dans sa direction tournée, et la molette la trouve
     //       à sa position du moment ; le nom reste horizontal, décalé de (lx, ly) tourné }
     //       Glisser : Maj divise par 10, Ctrl+Maj par 100.
+    //       touche : largeur du halo de touche au doigt, en pixels d'écran (absent = TOUCHE, 0 = rien).
     var VIS = [], ZONES = [];
     function lieuVis(o) {
       var p = o.pos ? o.pos() : o;
       return { x: p.x, y: p.y, r: o.rot ? o.rot() : 0 };
+    }
+    // ----- zone de touche (doigt) -----
+    // Un halo de trait TRANSPARENT autour d'une forme, d'épaisseur constante à l'écran (`non-scaling-stroke`) :
+    // un doigt vise à 10-20 px près, or une vis moletée de 13 unités ne fait que 13 px au cadrage d'arrivée, et
+    // la lamelle du Michelson 1,6. Posé au TÉLÉPHONE seulement (`phone()` : écran étroit et pointeur grossier) : à la
+    // souris il volerait les organes voisins d'une cible qu'elle sait viser au pixel, et une tablette garde la
+    // disposition de l'ordinateur, où le dessin est plus grand. Le halo n'élargit que la cible d'un GLISSER : la
+    // couche téléphone écarte les halos avant de relire la cible d'un appui long ou d'un tap (cf. `sousHalo`), et le
+    // groupe porteur garde son `data-el`/`data-vis` pour que le geste lui soit cédé (cf. `vide()`).
+    var TOUCHE = 30;                                    // largeur du trait (15 px de chaque côté), en pixels d'écran
+    function haloRect(parent, at, px) {
+      if (!phone()) return null;
+      var q = { x: at.x, y: at.y, width: at.width, height: at.height, fill: "none", stroke: "transparent",
+        "stroke-width": px == null ? TOUCHE : px, "vector-effect": "non-scaling-stroke", "pointer-events": "all", class: "pl-touche" };
+      if (at.rx != null) q.rx = at.rx;
+      return svg("rect", q, parent);
     }
     function vis(parent, o) {
       var g = svg("g", { class: "pl-vis" }, parent), corps = svg("g", {}, g), nom = null;
@@ -560,6 +667,9 @@
       }
       function dessinerCorps() {
         var w = o.axe === "y" ? o.diam : o.long, h = o.axe === "y" ? o.long : o.diam, x0 = o.x - w / 2, y0 = o.y - h / 2;
+        // halo de touche : 30 px de doigt autour du cylindre, soit 43 à 45 px de cible pour une molette de 13 à 15
+        // unités (les guides tactiles demandent 44). L'arbitre (`arbitreVis`) départage deux vis voisines.
+        if (o.touche !== 0) haloRect(corps, { x: x0, y: y0, width: w, height: h }, o.touche);
         svg("rect", { x: x0, y: y0, width: w, height: h, rx: Math.min(2.5, o.diam / 5), fill: o.axe === "y" ? "url(#plCylY)" : "url(#plCylX)",
           class: "pl-vis-corps", filter: "url(#plOmbre)" }, corps);
         var n = o.stries || 16, demi = o.diam / 2 - 0.6, a = 2 * Math.PI * (o.tours ? o.tours() : 0);
@@ -579,15 +689,20 @@
         }
       }
       var prise = null;
-      function rayonPx() { var m = dessus.getScreenCTM(); return (o.diam / 2) * (m ? m.a : 1); }
+      function rayonPx() { var m = dessus.getScreenCTM ? dessus.getScreenCTM() : null; return (o.diam / 2) * (m ? m.a : 1); }
       function tourner(dt) { o.tourner(dt); dessiner(); api.modifie(); }
-      g.addEventListener("pointerdown", function (ev) {
-        prise = { x: ev.clientX, y: ev.clientY, t: ev.timeStamp }; ev.preventDefault();
-        try { g.setPointerCapture(ev.pointerId); } catch (e) {}
+      // prise / bouger / lâcher sont nommés parce que l'ARBITRE du sol (cf. `arbitreVis`) les appelle aussi : au
+      // doigt, c'est lui qui décide QUELLE vis prend le geste (la plus proche), et il tient le pointeur sur le
+      // groupe des vis. `cap` = l'élément qui capture le pointeur.
+      function commencer(ev, cap) {
+        // `id` : la prise est celle d'UN doigt. Sans lui, le second doigt posé ailleurs (barre du bas, image, feuille)
+        // envoyait ses `pointermove` au groupe des vis par les écouteurs de l'arbitre, et la vis sautait à une butée.
+        prise = { x: ev.clientX, y: ev.clientY, t: ev.timeStamp, id: ev.pointerId };
+        try { (cap || g).setPointerCapture(ev.pointerId); } catch (e) {}
         g.classList.add("prise");
-      });
-      g.addEventListener("pointermove", function (ev) {
-        if (!prise) return;
+      }
+      function bouger(ev) {
+        if (!prise || (prise.id != null && ev.pointerId != null && ev.pointerId !== prise.id)) return;
         // on fait ROULER le cylindre : déplacement perpendiculaire à son axe
         var dx = ev.clientX - prise.x, dy = ev.clientY - prise.y, ra = (o.rot ? o.rot() : 0) * Math.PI / 180;
         var d = o.axe === "y" ? dx * Math.cos(ra) + dy * Math.sin(ra) : dx * Math.sin(ra) - dy * Math.cos(ra);
@@ -598,18 +713,73 @@
           var v = Math.abs(d) / dt / 0.6, g0 = o.gainMin || 1;                 // v en px/ms
           gain = Math.min(o.accel || 1, g0 + (1 - g0) * v * v);
         }
-        prise = { x: ev.clientX, y: ev.clientY, t: ev.timeStamp };
+        prise = { x: ev.clientX, y: ev.clientY, t: ev.timeStamp, id: prise.id };
         var fin = o.fin === false || !ev.shiftKey ? 1 : (ev.ctrlKey || ev.metaKey) ? 0.01 : 0.1;      // Maj ÷ 10, Ctrl+Maj ÷ 100
         if (d) tourner(d / (2 * Math.PI * rayonPx()) * fin * gain);
-      });
+      }
       function lacher() { prise = null; g.classList.remove("prise"); }
+      g.addEventListener("pointerdown", function (ev) {
+        if (ev.__arbitreVis) return;       // l'arbitre a déjà donné le geste à la bonne vis
+        ev.preventDefault(); commencer(ev, g);
+      });
+      g.addEventListener("pointermove", bouger);
       g.addEventListener("pointerup", lacher); g.addEventListener("pointercancel", lacher);
-      var v = { g: g, o: o, dessiner: dessiner, molette: function (k, ev) {
+      var v = { g: g, o: o, dessiner: dessiner, commencer: commencer, bouger: bouger, lacher: lacher, molette: function (k, ev) {
         var p = o.pasMolette || [1 / 40, 1 / 400], f = o.fin !== false, ultra = p[2] != null ? p[2] : p[1] / 10;
         tourner(k * (!f ? (ev.ctrlKey && !ev.shiftKey ? 40 * p[0] : p[0]) : ev.shiftKey ? ((ev.ctrlKey || ev.metaKey) ? ultra : p[1]) : ev.ctrlKey ? 10 * p[0] : p[0]));      // Maj fin · Ctrl+Maj ultrafin · Ctrl gros
       } };
       VIS.push(v); dessiner();
+      if (parent) arbitreVis(parent);
       return v;
+    }
+    // ----- l'arbitre des vis : la plus PROCHE, pas la dernière dessinée -----
+    // Deux vis voisines (B₁ et B₂ du Michelson, 23 unités d'écart) ont des halos qui se recouvrent, et le halo peint
+    // en dernier — donc au-dessus — prenait le doigt : une fois sur deux, la mauvaise vis tournait. L'arbitre écoute
+    // en amont du groupe qui porte les vis (le seul endroit où un doigt arrive sur un halo) et donne le geste à la
+    // vis dont le CENTRE est le plus proche, pourvu que le doigt soit dans son halo. À la souris (`phone()` faux, pas
+    // de halo), il ne fait rien : le chemin habituel, sur le groupe de la vis, reste seul.
+    var PRISEVIS = null, PRISESOL = null, ARBITRES = [];
+    function echelleDessus() {
+      var m = dessus.getScreenCTM ? dessus.getScreenCTM() : null;
+      return m && m.a ? Math.hypot(m.a, m.b || 0) : 1;
+    }
+    function visProche(ev) {
+      var m = dessus.getScreenCTM ? dessus.getScreenCTM() : null;
+      if (!m) return null;                      // jsdom : pas de matrice, pas d'arbitrage
+      var e = echelleDessus(), best = null, dmin = Infinity;
+      for (var i = 0; i < VIS.length; i++) {
+        var v = VIS[i], L = lieuVis(v.o), qx = m.a * L.x + m.c * L.y + m.e, qy = m.b * L.x + m.d * L.y + m.f;
+        var w = v.o.axe === "y" ? v.o.diam : v.o.long, h = v.o.axe === "y" ? v.o.long : v.o.diam;
+        var demi = (v.o.touche != null ? v.o.touche : TOUCHE) / 2;      // le halo est un RECTANGLE, agrandi de `demi`
+        var dx = Math.abs(ev.clientX - qx), dy = Math.abs(ev.clientY - qy), d = Math.hypot(dx, dy);
+        // … et c'est la DISTANCE au centre qui classe : le doigt dans un coin du halo compte aussi
+        if (dx <= w / 2 * e + demi && dy <= h / 2 * e + demi && d < dmin) { dmin = d; best = v; }
+      }
+      return best;
+    }
+    function arbitreVis(parent) {
+      if (ARBITRES.indexOf(parent) >= 0) return;
+      ARBITRES.push(parent);
+      parent.addEventListener("pointerdown", function (ev) {
+        if (!phone() || ev.button) return;
+        var v = visProche(ev);
+        if (!v) return;
+        try { Object.defineProperty(ev, "__arbitreVis", { value: true }); } catch (e) { ev.__arbitreVis = true; }
+        PRISEVIS = v; PRISESOL = ev.pointerId; v.commencer(ev, parent);
+      }, true);
+      // Seul le doigt qui a saisi la vis la fait tourner et la lâche : un second doigt (pincement, doigt posé sur la
+      // barre) envoyait ses mouvements au groupe des vis et la vis sautait à une butée. Écouteurs de fenêtre posés
+      // UNE fois et nommés : `stop()` les retire (sinon chaque réouverture gardait l'ancienne paillasse en mémoire).
+      if (ARBITRES.length === 1) {
+        root.addEventListener("pointermove", arbMove, true);
+        root.addEventListener("pointerup", arbUp, true); root.addEventListener("pointercancel", arbUp, true);
+      }
+    }
+    function arbMove(ev) { if (PRISEVIS) PRISEVIS.bouger(ev); }
+    function arbUp(ev) {
+      if (!PRISEVIS) return;
+      if (PRISESOL != null && ev.pointerId != null && ev.pointerId !== PRISESOL) return;
+      PRISEVIS.lacher(); PRISEVIS = null; PRISESOL = null;
     }
     function ptSvg(ev) {
       var m = dessus.getScreenCTM ? dessus.getScreenCTM() : null;     // jsdom : absent
@@ -801,7 +971,9 @@
         var Rr = R.getBoundingClientRect(), Rb = b.getBoundingClientRect();
         d.style.left = Math.max(4, Math.min(Rb.left - Rr.left, Rr.width - d.offsetWidth - 6)) + "px"; d.style.top = (Rb.bottom - Rr.top + 4) + "px";
         // un bouton du bandeau du haut : le menu s'ouvre SOUS le bandeau, sinon il recouvre la ligne où s'affiche l'aide du survol
-        var hb = b.closest && b.closest(".pl-haut"); if (hb) d.style.top = (hb.getBoundingClientRect().bottom - Rr.top + 2) + "px";
+        // (bandeau du haut masqué — sur téléphone ses lignes vivent dans une feuille : le menu suit alors son bouton)
+        var hb = b.closest && b.closest(".pl-haut");
+        if (hb && hb.offsetHeight) d.style.top = (hb.getBoundingClientRect().bottom - Rr.top + 2) + "px";
         // un bouton du bas (ligne des conditions du Michelson) : au-dessus, s'il déborderait de la paillasse
         else if (Rb.bottom - Rr.top + 4 + d.offsetHeight > Rr.height) d.style.top = Math.max(4, Rb.top - Rr.top - d.offsetHeight - 4) + "px";
         DM = { d: d, b: b }; b.setAttribute("aria-pressed", "true");
@@ -818,7 +990,7 @@
         if (it.sep) { el("div", "bc-dm-s", d); return; }
         if (it.tit) { el("div", "bc-dm-t", d).textContent = it.tit; return; }
         var r = el("button", "bc-dm-i" + (it.coche ? " coche" : ""), d, "<span></span>" + (it.sub ? '<span class="bc-dm-k">▸</span>' : it.k ? '<span class="bc-dm-k"></span>' : ""));
-        r.type = "button"; r.firstChild.textContent = it.lab; if (it.k && !it.sub) r.lastChild.textContent = it.k;
+        r.type = "button"; r.firstChild.textContent = it.lab; if (it.k && !it.sub && !tactile()) r.lastChild.textContent = it.k;
         r.disabled = !!it.dis || (it.sub && !it.sub.length);
         if (it.a3) r.setAttribute("data-a3", it.a3);
         if (it.sub) {
@@ -834,8 +1006,20 @@
       });
       CTX.push(d);
       var Rr = R.getBoundingClientRect(), w = d.offsetWidth, h = d.offsetHeight;
+      // Au doigt, le menu ne descend pas sous les barres du bas : la ligne des étapes (et son bouton « Un indice »)
+      // et la barre des feuilles sont au-dessus du fond de la racine, et un menu ouvert près du bas les recouvrait —
+      // « Un indice » n'affichait plus que « Un i ». Il remonte donc jusqu'à leur bord.
+      var bas = Rr.bottom;
+      if (phone()) {
+        [".pl-mob-bar", ".pl-mob-ligne"].forEach(function (sel) {
+          var b = R.querySelector(sel);
+          if (!b) return;
+          var q = b.getBoundingClientRect();
+          if (q.height) bas = Math.min(bas, q.top);
+        });
+      }
       d.style.left = Math.max(4, Math.min(cx - Rr.left, Rr.width - w - 6)) + "px";
-      d.style.top = Math.max(4, Math.min(cy - Rr.top, Rr.height - h - 6)) + "px";
+      d.style.top = Math.max(4, Math.min(cy - Rr.top, bas - Rr.top - h - 6)) + "px";
     }
     function horsMenus(ev) {
       if (DM && !DM.d.contains(ev.target) && !DM.b.contains(ev.target)) fermerDm();
@@ -850,8 +1034,8 @@
       if (RAC) { fermerGestes(); return; }
       if (typeof G === "function") G = G();
       RAC = el("div", "bc-voile", R);
-      var d = el("div", "bc-rac", RAC), h2 = el("div", "bc-rac-t", d, TRAD("<b>Gestes et raccourcis</b>"));
-      bouton(h2, TRAD("Fermer (Échap)"), fermerGestes, "pl-btn-p");
+      var d = el("div", "bc-rac", RAC), h2 = el("div", "bc-rac-t", d, tactile() ? TRAD("<b>Gestes au doigt</b>") : TRAD("<b>Gestes et raccourcis</b>"));
+      bouton(h2, tactile() ? TRAD("Fermer") : TRAD("Fermer (Échap)"), fermerGestes, "pl-btn-p");
       // Site public : formulaire de retour (optique-public/retour.js pose OPTIQUE_RETOUR). En tête
       // du panneau et bien visible : un bug signalé ici emporte l'état de l'instrument, pas celui de l'accueil.
       if (root.OPTIQUE_RETOUR) {
@@ -896,13 +1080,20 @@
       BANDEAU.l2.setAttribute("aria-label", TRAD("Aides"));
       return BANDEAU;
     }
-    function k_(t) { return "<span class=\"k\">" + t + "</span>"; }
+    // Téléphone : ni touche, ni molette, ni survol (cf. _app-paillasse-mobile.js). Une aide qui n'a
+    // pas d'équivalent au doigt se dit autrement, ou se tait ; les raccourcis clavier disparaissent.
+    function phone() { return !!(MOB && MOB.phone); }
+    // Tactile = tout appareil au doigt, tablette comprise : c'est LUI qui décide des DÉSIGNATIONS DE GESTES
+    // (molette/clic droit/Maj contre glisser/appui long/Fin), la disposition restant celle de `phone()`.
+    function tactile() { return !!(MOB && MOB.tactile); }
     // Une aide en bascule : a = { cle, nom, lettre, titre (a3), on, cls, ico (picto 18 × 14, sinon ICONES[cle]) }.
     function boutonAide(host, a, basculer) {
+      // Au doigt, la lettre de raccourci n'existe pas : ni pastille <kbd> dans le bouton, ni rappel
+      // « clic ou touche F » dans son aide (cf. `phone()`).
       var b = el("button", "bc-aide" + (a.cls ? " " + a.cls : ""), host,
-        '<svg viewBox="0 0 18 14" aria-hidden="true">' + (a.ico || ICONES[a.cle] || "") + "</svg>" + a.nom + (a.lettre ? "<kbd>" + a.lettre + "</kbd>" : ""));
+        '<svg viewBox="0 0 18 14" aria-hidden="true">' + (a.ico || ICONES[a.cle] || "") + "</svg>" + a.nom + (a.lettre && !tactile() ? "<kbd>" + a.lettre + "</kbd>" : ""));
       b.type = "button"; b.setAttribute("aria-pressed", a.on ? "true" : "false");
-      b.setAttribute("data-a3", "<b>" + a.nom + "</b> — " + a.titre + (a.lettre ? TRAD(" · clic ou touche {0}", [k_(a.lettre)]) : ""));
+      b.setAttribute("data-a3", "<b>" + a.nom + "</b> — " + a.titre + (a.lettre && !tactile() ? TRAD(" · clic ou touche {0}", [k_(a.lettre)]) : ""));
       b.addEventListener("click", function () { basculer(a.cle); });
       return b;
     }
@@ -917,7 +1108,7 @@
       } };
     }
     // Fin de la ligne 1 : Cahier (o.cahier : rendu de `cahier`), bouton du prof (o.prof = { lab, f, visible, cls, a3 }),
-    // « ? » (o.gestes : le panneau), plein écran.
+    // « ? » (o.gestes : le panneau), plein écran, puis ↺ et Fin sur un écran tactile (cf. plus bas).
     function boutonsFin(host, o) {
       var r = {};
       if (o.cahier) {
@@ -931,14 +1122,71 @@
         r.prof.hidden = !o.prof.visible; if (o.prof.a3) r.prof.setAttribute("data-a3", o.prof.a3);
       }
       r.aide = bouton(host, ICO_AIDE, function () { panneauGestes(o.gestes); }, "bc-discret bc-ico");
-      r.aide.setAttribute("data-a3", TRAD("<b>Gestes et raccourcis</b> — tout ce que font la souris et le clavier, par zone · touche {0}", [k_("?")]));
+      r.aide.setAttribute("data-a3", tactile() ? TRAD("<b>Gestes au doigt</b> — tout ce qu'on fait sur l'appareil et sur l'image, par zone")
+        : TRAD("<b>Gestes et raccourcis</b> — tout ce que font la souris et le clavier, par zone · touche {0}", [k_("?")]));
       if (root.OPTIQUE_RETOUR) {
         r.retour = bouton(host, TRAD("Signaler"), function () { root.OPTIQUE_RETOUR.ouvrir(); }, "pl-btn-retour");
         r.retour.setAttribute("data-a3", TRAD("<b>Signaler un bug ou proposer une idée</b> — l'état de l'instrument est joint au rapport"));
       }
       r.plein = bouton(host, ICO_PLEIN, pleinEcran, "bc-discret bc-ico");
       r.plein.setAttribute("data-a3", TRAD("<b>Plein écran</b>"));
+      // au doigt, l'app occupe déjà l'écran et le plein écran du navigateur n'apporte rien (iOS ne le donne même pas à
+      // un élément) : le bouton n'y est qu'un piège
+      r.plein.hidden = phone();
+      // Sur un appareil TACTILE en disposition d'ordinateur (tablette, PC tactile), la barre du bas n'existe pas :
+      // le réglage fin (Fin) et l'annulation (↺), qui n'ont pas d'équivalent au doigt, prennent deux boutons ici,
+      // à la suite de ceux de la coque. C'est la couche tactile qui les pose — même état `FIN`, même annulation
+      // d'instrument que la barre du bas, les deux n'étant jamais présentes ensemble (`boutonsTactiles`).
+      if (MOB && MOB.boutonsTactiles) MOB.boutonsTactiles(host);
       return r;
+    }
+    // ----- état dans un fichier : enregistrer le réglage affiché, en rouvrir un (les trois instruments) -----
+    // Le même code trois fois de moins : un bouton « Fichier ▾ » dans la ligne 1 du bandeau, ses deux entrées, le
+    // fichier `.json` téléchargé (nom horodaté) et le sélecteur de fichier caché qui le relit. L'instrument fournit
+    // ce qui est à lui, et RIEN n'est appliqué avant que `lire` n'ait dit oui : un fichier refusé laisse l'appareil
+    // tel qu'il est, avec la raison dans la ligne des gestes (`annoncer`). L'annonce du fichier ouvert y met aussi son
+    // nom (échappé : il vient du disque).
+    //   o = { instrument (identifiant écrit DANS le fichier, refusé s'il désigne un autre instrument ; absent : pas
+    //         de marque, le format d'alors, cf. le banc), nom() → préfixe du nom de fichier,
+    //         capturer() → l'état à écrire, lire(état) → null si ouvert, sinon la raison du refus,
+    //         enregistrer, ouvrir, a3Enregistrer, a3Ouvrir, a3 (aide du bouton), ouvert, refuse (messages DÉJÀ traduits
+    //         par l'instrument, où l'inventaire voit le littéral ; `{0}` : la raison du refus, ou le nom du fichier) }
+    function fichierEtat(host, o) {
+      var esc = ctx.esc || function (s) { return String(s); };
+      function message(t, v) { return String(t).replace(/\{(\d+)\}/g, function (m, i) { return v[i] == null ? m : String(v[i]); }); }
+      var b = bouton(host, TRAD("Fichier ▾"), function () {}, "bc-dm-b");
+      b.setAttribute("data-a3", o.a3);
+      var choix = el("input", "", R);
+      choix.type = "file"; choix.accept = ".json,.txt,application/json,text/plain"; choix.hidden = true;
+      function enregistrer() {
+        var d = new Date(), z = function (n) { return (n < 10 ? "0" : "") + n; };
+        var nom = o.nom() + "-" + d.getFullYear() + "-" + z(d.getMonth() + 1) + "-" + z(d.getDate()) + "-" + z(d.getHours()) + "h" + z(d.getMinutes()) + ".json";
+        var etat = o.capturer(); if (o.instrument) etat.instrument = o.instrument;
+        var f = new Blob([JSON.stringify(etat)], { type: "application/json" }), a = document.createElement("a"), u = URL.createObjectURL(f);
+        a.href = u; a.download = nom; document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(function () { URL.revokeObjectURL(u); }, 1000);
+      }
+      function ouvrirTexte(t, nom) {
+        var etat = null;
+        try { etat = JSON.parse(String(t || "").trim()); } catch (e) { etat = null; }
+        var err = !etat || typeof etat !== "object" ? TRAD("fichier illisible")
+          : etat.instrument && etat.instrument !== o.instrument ? TRAD("ce fichier est un réglage d'un autre instrument ({0})", [nomInstrumentFichier(etat.instrument)])
+            : o.lire(etat);
+        annoncer(message(err ? o.refuse : o.ouvert, [esc(err || nom)]));
+        return err;
+      }
+      choix.addEventListener("change", function () {
+        var f = choix.files && choix.files[0]; choix.value = "";
+        if (!f) return;
+        var lec = new FileReader();
+        lec.onload = function () { ouvrirTexte(lec.result, f.name); };
+        lec.readAsText(f);
+      });
+      deroulant(b, function () {
+        return [{ lab: o.enregistrer, a3: o.a3Enregistrer, act: enregistrer },
+          { lab: o.ouvrir, a3: o.a3Ouvrir, act: function () { if (choix.click) choix.click(); } }];
+      });
+      return { bouton: b, choix: choix, ouvrir: ouvrirTexte, enregistrer: enregistrer };
     }
 
     // ----- ligne des gestes (l3) : ce que font les gestes sur ce que survole la souris. o = { survol(t) → texte ou null
@@ -1055,6 +1303,10 @@
     }
     function egMove(ev) {
       if (!EG) return;
+      // Téléphone : une carte de l'étagère ne se glisse pas. Le doigt la choisit (l'étagère est une feuille, la pièce se
+      // pose toute seule sur son banc), et le glisser d'un pouce, qui bouge toujours de quelques pixels, n'a plus rien
+      // à casser : le relâchement reste un « clic », même avec 20 px de dérive.
+      if (phone()) return;
       if (!EG.bouge && Math.hypot(ev.clientX - EG.x0, ev.clientY - EG.y0) < 4) return;
       EG.bouge = true;
       var r = (EG.o.glisse && EG.o.glisse(EG.cle, ev)) || {};
@@ -1077,9 +1329,31 @@
     var PASTILLES = [], PG = null, PAS_GLISSER = 8;
     function pastilles(f) { PASTILLES.push(f); }
     function pastilleDe(t, ev) { for (var i = 0, h; i < PASTILLES.length; i++) if ((h = PASTILLES[i](t, ev))) return h; return null; }
+    // Au doigt, les pastilles de l'étagère flottante font une vingtaine de pixels et leurs centres sont à 21 px : un
+    // doigt qui vise « Dépoli » tombe aussi bien sur « Iris » ou « Sodium », et c'est l'ordre du DOM qui décide. On
+    // prend donc la pastille dont le CENTRE est le plus proche, dès que le doigt est à portée de l'une d'elles.
+    function pastilleProche(ev) {
+      if (!phone() || !dessus.querySelectorAll) return null;
+      // Seulement pour un doigt posé SUR LE DESSIN : une feuille, un menu ou la barre du bas le recouvre parfois, et
+      // l'élargissement aurait alors avalé le `pointerdown` d'un bouton de la feuille (mesuré : le bouton « Vernier
+      // et lecture » ne recevait plus rien).
+      if (!dessus || !ev.target || !dessus.contains(ev.target)) return null;
+      var l = dessus.querySelectorAll("[data-past]"), best = null, dmin = Infinity, i, q, dx, dy, d;
+      for (i = 0; i < l.length; i++) {
+        q = l[i].getBoundingClientRect();
+        if (!q.width && !q.height) continue;
+        dx = Math.max(q.left - ev.clientX, 0, ev.clientX - q.right);
+        dy = Math.max(q.top - ev.clientY, 0, ev.clientY - q.bottom);
+        if (Math.hypot(dx, dy) > TOUCHE / 2) continue;                      // hors de portée de son halo
+        d = Math.hypot(ev.clientX - (q.left + q.right) / 2, ev.clientY - (q.top + q.bottom) / 2);
+        if (d < dmin) { dmin = d; best = l[i]; }
+      }
+      return best;
+    }
     function pgDown(ev) {
       if (ev.button) return;
-      var h = pastilleDe(ev.target, ev); if (!h) return;
+      var cible = pastilleProche(ev);
+      var h = pastilleDe(cible || ev.target, ev); if (!h) return;
       ev.preventDefault(); ev.stopPropagation(); fermerMenus();
       PG = { h: h, y0: ev.clientY, fait: 0, bouge: false };
       R.classList.add("pl-regle"); texteGeste(survolDe(ev.target));
@@ -1185,21 +1459,47 @@
     // ----- panneaux flottants au-dessus du dessin (cahier, mode prof) : un seul ouvert à la fois -----
     var PANNEAUX = [];
     // o.coin = "bas-droite" : posé dans toute la paillasse, en bas à droite juste au-dessus de la rangée du bas ;
-    // o.libre : hors de la règle « un seul ouvert » (affichage d'un capteur, qu'on garde à côté du cahier)
+    // o.libre : hors de la règle « un seul ouvert » (affichage d'un capteur, qu'on garde à côté du cahier) ;
+    // o.pliable : au doigt, la fenêtre se replie en ONGLET — celle du capteur occuperait sinon la moitié de la zone de
+    // l'appareil. Replier n'est pas fermer : l'instrument garde son état (le capteur reste posé), seule la fenêtre
+    // s'efface, et l'onglet la rouvre.
     function panneau(cls, titre, opt) {
       opt = opt || {};
       var p = el("div", "pl-pan " + cls + (opt.coin ? " pl-pan-" + opt.coin : ""), opt.coin ? R : gauche); p.hidden = true;
-      var t = el("div", "pl-pan-t", p); el("span", "", t, titre);
+      var t = el("div", "pl-pan-t", p); var ts = el("span", "", t, titre);
       var x = el("button", "pl-pan-x", t, "×"); x.type = "button"; x.title = TRAD("Fermer");
       var corps = el("div", "pl-pan-c", p);
+      var ONGLET = null, PLIE = false;
+      function plier(v) {                            // sans onglet (ordinateur), il n'y a rien à plier : plier ne fait rien
+        if (!ONGLET) return;
+        PLIE = v == null ? !PLIE : !!v;
+        p.classList.toggle("pl-plie", PLIE);
+        // le titre peut changer (le Michelson renomme « Capteur » en « Barrette CCD », « Photodiode », « Fibre ») :
+        // l'onglet suit, sinon il annonce encore « Capteur » pour un autre capteur, ou pour aucun
+        ONGLET.textContent = ts.textContent;
+        ONGLET.hidden = !(PLIE && !p.hidden);
+      }
       var o = { el: p, corps: corps, libre: !!opt.libre, ouvert: function () { return !p.hidden; }, surBascule: null,
+        plier: plier, plie: function () { return PLIE; },
         basculer: function (v) {
           var ouvrir = v == null ? p.hidden : !!v;
           if (!opt.libre) PANNEAUX.forEach(function (q) { if (q !== o && !q.libre && ouvrir && !q.el.hidden) { q.el.hidden = true; if (q.surBascule) q.surBascule(false); } });
           if (ouvrir && (opt.coin || opt.mesureBas)) R.style.setProperty("--pl-bas-h", (bas.offsetHeight || (BANDEAU ? 0 : 60)) + "px");
-          p.hidden = !ouvrir; if (o.surBascule) o.surBascule(ouvrir);
+          PLIE = false;                                // elle s'ouvre dépliée : c'est elle qu'on vient voir
+          p.hidden = !ouvrir; plier(PLIE); if (o.surBascule) o.surBascule(ouvrir);
         } };
       x.addEventListener("click", function () { o.basculer(false); });
+      // au doigt, le « ▾ » de la barre de titre replie la fenêtre, et l'onglet posé au bas de la zone la rouvre
+      if (phone() && opt.pliable) {
+        p.setAttribute("data-pliable", "1");           // la couche téléphone la range dans la zone de l'appareil
+        var bp = el("button", "pl-pan-plier", t, "▾"); bp.type = "button";
+        bp.title = TRAD("Replier la fenêtre en onglet"); t.insertBefore(bp, x);
+        ONGLET = el("button", "pl-pan-onglet", gauche); ONGLET.type = "button"; ONGLET.hidden = true;
+        ONGLET.textContent = ts.textContent;
+        ONGLET.title = TRAD("Rouvrir la fenêtre");
+        bp.addEventListener("click", function () { plier(true); });
+        ONGLET.addEventListener("click", function () { plier(false); });
+      }
       // déplaçable par sa barre de titre (position gardée tant que l'app est ouverte), bornée au conteneur
       t.style.cursor = "move";
       t.addEventListener("pointerdown", function (ev) {
@@ -1370,15 +1670,17 @@
     var api = {
       racine: R, dessus: dessus, boite: boite, obsTete: obsTete, obs: obs, obsPied: obsPied, loupe: loupe,
       lecture: lecture, aide: aide, actions: actions, meta: meta, esc: ctx.esc || function (s) { return String(s); },
-      svg: svg, el: el, hasard: hasard, memoire: mem, vis: vis, zoneMolette: zoneMolette, cibleMolette: cibleMolette, glisser: glisser, ptSvg: ptSvg,
+      Mobile: MOB,                         // couche téléphone : `null` sur un appareil à souris (cf. _app-paillasse-mobile.js)
+      svg: svg, el: el, hasard: hasard, memoire: mem, vis: vis, haloRect: haloRect, zoneMolette: zoneMolette, cibleMolette: cibleMolette, glisser: glisser, ptSvg: ptSvg,
       bouton: bouton, lectureVerif: lectureVerif, pleinEcran: pleinEcran, etapes: etapes, manipulations: manipulations, panneau: panneau, cahier: cahier, csvTexte: csvTexte, exporterCsv: exporterCsv,
+      fichierEtat: fichierEtat,
       // composants communs des trois instruments
       seg: seg, groupe: groupe, curseur: curseur, deroulant: deroulant, ouvrirCtx: ouvrirCtx, fermerCtx: fermerCtx,
       fermerMenus: fermerMenus, surFermerMenus: function (f) { FERMEURS.push(f); }, menuOuvert: function () { return !!(DM || CTX); },
       surEchap: surEchap, bandeau: bandeau, boutonAide: boutonAide, ligneAides: ligneAides, boutonsFin: boutonsFin,
       gestes: gestes, majGestes: majGestes, texteGeste: texteGeste, annoncer: annoncer, panneauGestes: panneauGestes,
       fermerGestes: fermerGestes, gestesOuvert: function () { return !!RAC; }, etagere: etagere, pastilles: pastilles, reperes: reperes, piedReperes: piedReperes,
-      defsDessin: defsDessin, Dessin: Dessin, ICONES: ICONES, k: k_,
+      defsDessin: defsDessin, Dessin: Dessin, ICONES: ICONES, k: k_, geste: geste,
       // le professeur (classe posée par l'hôte, relue à la demande : elle peut arriver après)
       estProf: function () { return !!(document.body && document.body.classList.contains("est-prof")); },
       // l'auteur seul (panneau Debug du banc, matériel « prof: true »)
@@ -1392,12 +1694,14 @@
     inst = fab.creer(api);
     if (annulable()) courant = JSON.stringify(inst.etatAnnulable());
     if (inst.viewBox) dessus.setAttribute("viewBox", inst.viewBox);
+    if (MOB) MOB.poser(api);
     P.actif = { inst: inst, api: api };     // la paillasse ouverte (captures, tests, futur mode prof)
 
     // ----- dimensions : carré d'observation S, loupe dessous, le dessin prend le reste -----
     function redim() {
       var hR = R.clientHeight, wR = R.clientWidth;
       if (!hR || !wR) return;
+      if (MOB && MOB.phone) return MOB.redim(inst);      // téléphone : le carré prend la place que le CSS lui donne
       var hBas = (bas.offsetHeight || (BANDEAU ? 0 : 44)) + (BANDEAU ? BANDEAU.el.offsetHeight || 80 : 0);
       // Place prise par ce qui n'est pas le carré d'observation ni le vernier : tête (ses boutons passent à la ligne quand la colonne est étroite), pied (texte d'une à trois lignes, blocs de
       // capteurs…), lecture, plus les 4 intervalles de 6 px et les marges de 8 px de la colonne. Le pied varie sans cesse : si
@@ -1419,22 +1723,28 @@
     }
     var ro = root.ResizeObserver ? new root.ResizeObserver(redim) : null;
     // la tête et le pied de l'observation aussi : l'instrument les remplit après ce premier calcul (goniomètre : trois lignes)
-    if (ro) { ro.observe(R); ro.observe(obsTete); ro.observe(obsPied); } else root.addEventListener("resize", redim);
+    if (ro) { ro.observe(R); ro.observe(obsTete); ro.observe(obsPied); if (MOB && MOB.phone) { ro.observe(obs); ro.observe(droite); } } else root.addEventListener("resize", redim);
     redim();
 
     // ----- boucle -----
     var raf = 0, fini = false;
-    function boucle() { if (fini) return; try { inst.tick(); } finally { raf = root.requestAnimationFrame(boucle); } }
+    function boucle() {
+      if (fini) return;
+      try { if (!(MOB && MOB.tactile && MOB.cache())) inst.tick(); } finally { raf = root.requestAnimationFrame(boucle); }
+    }
     raf = root.requestAnimationFrame ? root.requestAnimationFrame(boucle) : 0;
 
     return {
       stop: function () {
         fini = true;
+        if (MOB) MOB.detruire();
         if (raf && root.cancelAnimationFrame) root.cancelAnimationFrame(raf);
         if (tSauve) { clearTimeout(tSauve); sauver(); }
         root.removeEventListener("pointermove", surMove); root.removeEventListener("pointerup", surUp);
         root.removeEventListener("pointercancel", surUp); root.removeEventListener("keydown", surTouche, true);
         root.removeEventListener("pointerdown", horsMenus); root.removeEventListener("keydown", echap, true);
+        root.removeEventListener("pointermove", arbMove, true);
+        root.removeEventListener("pointerup", arbUp, true); root.removeEventListener("pointercancel", arbUp, true);
         ["pointermove", "pointerup", "pointercancel"].forEach(function (t, i) {
           root.removeEventListener(t, i ? egUp : egMove); root.removeEventListener(t, i ? pgUp : pgMove);
         });
@@ -1447,7 +1757,7 @@
     };
   }
 
-  P.svg = svg; P.hasard = hasard; P.memoire = memoire; P.monter = monter;
+  P.svg = svg; P.hasard = hasard; P.memoire = memoire; P.monter = monter; P.geste = geste;
   P.Dessin = Dessin; P.ICONES = ICONES; P.ICO_AIDE = ICO_AIDE; P.ICO_PLEIN = ICO_PLEIN;
   root.VITRINE_APPS = root.VITRINE_APPS || {};
   root.VITRINE_APPS.paillasse = { monter: monter };

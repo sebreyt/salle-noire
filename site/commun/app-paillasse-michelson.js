@@ -1141,7 +1141,7 @@
   var NOM_VIS = { C1: "C₁", C2: "C₂", C3: "C₃", A1: "A₁", A2: "A₂", B1: "B₁", B2: "B₂" };
   function geste(id, signe) {
     var s = signe > 0 ? (AXE_VIS[id] === "y" ? TRAD("vers la droite") : TRAD("vers le haut")) : (AXE_VIS[id] === "y" ? TRAD("vers la gauche") : TRAD("vers le bas"));
-    return TRAD("Faire rouler {0} {1}{2}", [NOM_VIS[id], s, (id === "C3" ? TRAD(" (ou molette vers le {0}).", [signe > 0 ? TRAD("haut") : TRAD("bas")]) : ".")]);
+    return TRAD("Faire rouler {0} {1}{2}.", [NOM_VIS[id], s, (id === "C3" ? gesteCoque(signe > 0 ? "vis-molette-haut" : "vis-molette-bas") : "")]);
   }
   // e (m) vers la cible : C₃ augmente e.
   function gesteC3(st, cible) { return geste("C3", (cible || 0) - epaisseur(st) > 0 ? 1 : -1); }
@@ -1219,7 +1219,9 @@
     var acc = isFinite(u) ? 1 / u : 0;
     if (acc > ACC_MAX) return TRAD("Reculer l'œil sur le banc : on n'accommode pas à moins de 25 cm.");
     if (modeAcc(st) !== "main") return TRAD("Regarder {0} : sous l'image, « {1} ».", [(cible === "miroirs" ? TRAD("sur les miroirs") : TRAD("à l'infini")), NOM_ACC[cible]]);
-    return TRAD("{0} (curseur sous l'image, ou molette sur l'image ou sur la pastille de l'œil ; ou, sous l'image, « {1} »).", [(acc > (st.acc || 0) ? TRAD("Accommoder plus près") : TRAD("Accommoder plus loin")), NOM_ACC[cible]]);
+    return TEL ? TRAD("{0} (curseur de la feuille Observation, ou glisser sur la pastille de l'œil ; ou, dans la feuille Observation, « {1} »).", [(acc > (st.acc || 0) ? TRAD("Accommoder plus près") : TRAD("Accommoder plus loin")), NOM_ACC[cible]])
+      : TAC ? TRAD("{0} (curseur sous l'image, ou glisser sur la pastille de l'œil ; ou, sous l'image, « {1} »).", [(acc > (st.acc || 0) ? TRAD("Accommoder plus près") : TRAD("Accommoder plus loin")), NOM_ACC[cible]])
+        : TRAD("{0} (curseur sous l'image, ou molette sur l'image ou sur la pastille de l'œil ; ou, sous l'image, « {1} »).", [(acc > (st.acc || 0) ? TRAD("Accommoder plus près") : TRAD("Accommoder plus loin")), NOM_ACC[cible]]);
   }
   // Mesure d'une variante de l'état (hypothèse : « et si α était nul ? ») : visibilité dans le champ.
   function variante(st, CO, f) {
@@ -1272,8 +1274,8 @@
   // même symptôme revient après deux indices (`o.recours`, compté par l'interface), un montage de référence
   // (`RECOURS`, ceux de CONFIGS), sans prétendre que c'est le seul. Un réglage soigné ne passe pas par là.
   var SODIUM = TRAD("Étagère, onglet Sources : un clic sur la carte Sodium, elle remplace la lampe.");
-  var FERMER_IRIS = TRAD("Fermer l'iris : molette vers le bas sur sa pastille, ou la glisser vers le bas.");
-  var OUVRIR_IRIS = TRAD("Ouvrir l'iris : molette vers le haut sur sa pastille, ou la glisser vers le haut.");
+  function FERMER_IRIS() { return TRAD("Fermer l'iris : {0}.", [gesteCoque("iris-bas")]); }
+  function OUVRIR_IRIS() { return TRAD("Ouvrir l'iris : {0}.", [gesteCoque("iris-haut")]); }
   var POSER_IRIS = TRAD("Poser l'iris : étagère, onglet Entrée, un clic sur sa carte.");
   // Plan vu net ↔ source : vergences comparées au premier élément après les miroirs (lentille de sortie ou détecteur),
   // à TOL_CONJ près (celle de TOL_INFINI : un plan à plus de 2 m compte pour l'infini).
@@ -1374,12 +1376,14 @@
       f: oeilSource,
       quoi: function () { return TRAD("regarder la source à l'œil, sans lentille de sortie : chaque miroir en donne une image"); },
       comment: function (st) { return (st.det === "ecran" ? TRAD("Étagère, onglet Sortie : un clic sur la carte Œil, il remplace l'écran ; ") : "") +
-        (sansLentille(st) ? "" : TRAD("retirer les lentilles de sortie ; ")) + TRAD("sous l'image, « À la main » : accommoder sur la source, au curseur ou à la molette."); } },
+        (sansLentille(st) ? "" : TRAD("retirer les lentilles de sortie ; ")) + (TEL ? TRAD("dans la feuille Observation, « À la main » : accommoder sur la source, au curseur.")
+          : TAC ? TRAD("sous l'image, « À la main » : accommoder sur la source, au curseur.")
+            : TRAD("sous l'image, « À la main » : accommoder sur la source, au curseur ou à la molette.")); } },
     { id: "iris-fermer", voies: ["images"],
       possible: function (st) { return lampe(st).type !== "point" && !(st.iris != null && st.iris <= 2 * IRIS_TROU); },
       f: function (s) { s.iris = IRIS_TROU; },
       quoi: function (st) { return TRAD("{0} : la source devient un petit trou de lumière, dont chaque miroir donne une petite image", [(st.iris == null ? TRAD("poser l'iris devant la lampe et le fermer presque entièrement") : TRAD("fermer presque entièrement l'iris"))]); },
-      comment: function (st) { return (st.iris == null ? POSER_IRIS + TRAD(" Puis : ") : "") + FERMER_IRIS; } },
+      comment: function (st) { return (st.iris == null ? POSER_IRIS + TRAD(" Puis : ") : "") + FERMER_IRIS(); } },
     { id: "objectif-devisser", voies: ["images"],
       possible: function (st) { return lampe(st).type === "point" && st.lc !== false; },
       f: function (s) { s.lc = false; if (s.det === "oeil") detecteur(s, "ecran"); },
@@ -1394,7 +1398,7 @@
       possible: function (st, G, vo) { return lampe(st).type !== "point" && st.iris != null && st.iris < (vo === "images" ? 4 * IRIS_TROU : 0.009); },
       f: function (s, vo) { s.iris = vo === "images" ? 2.5 * s.iris : Math.max(s.iris, 0.010); },
       quoi: function (st, vo) { return vo === "images" ? TRAD("ouvrir un peu l'iris : plus de lumière, des images encore petites") : TRAD("ouvrir l'iris : une source étendue éclaire tout le champ, et donne plus de lumière"); },
-      comment: function () { return OUVRIR_IRIS; } },
+      comment: function () { return OUVRIR_IRIS(); } },
     { id: "det-infini", voies: ["franges"],
       possible: function (st, G, vo) { return vo !== "blanc" && G.plan !== "infini" && lampe(st).type !== "point"; },
       f: function (s) { if (s.det === "oeil") s.accMode = "infini"; else ecranInfini(s); },
@@ -1409,22 +1413,22 @@
       possible: function (st, G, vo) { return vo === "coin" && lampe(st).type !== "point" && !(st.iris != null && st.iris <= 0.0035); },
       f: function (s) { s.iris = 0.003; },
       quoi: function (st) { return TRAD("{0} : une source moins étendue brouille moins les franges du coin d'air", [(st.iris == null ? TRAD("poser l'iris et le fermer un peu") : TRAD("fermer un peu l'iris"))]); },
-      comment: function (st) { return (st.iris == null ? POSER_IRIS + TRAD(" Puis : ") : "") + FERMER_IRIS; } },
+      comment: function (st) { return (st.iris == null ? POSER_IRIS + TRAD(" Puis : ") : "") + FERMER_IRIS(); } },
     { id: "lampe-eloigner", voies: ["franges"],
       possible: function (st, G, vo) { if (vo !== "coin") return false; var s = JSON.parse(JSON.stringify(st)); deplacer(s, "ent", "lampe", BORNES.ent[1]); return s.ent.lampe > st.ent.lampe + 0.1; },
       f: function (s) { deplacer(s, "ent", "lampe", BORNES.ent[1]); },
       quoi: function () { return TRAD("reculer la lampe au bout du banc : vue sous un plus petit angle, elle brouille moins les franges du coin d'air"); },
-      comment: function () { return TRAD("Glisser la lampe sur le banc d'entrée, loin de l'appareil (ou ↓ quand elle est choisie)."); } },
+      comment: function () { return TRAD("Glisser la lampe sur le banc d'entrée, loin de l'appareil{0}.", [gesteCoque("lampe-loin")]); } },
     { id: "lampe-approcher", voies: ["images", "franges"],
       possible: function (st) { var s = JSON.parse(JSON.stringify(st)); deplacer(s, "ent", "lampe", BORNES.ent[0]); return s.ent.lampe < st.ent.lampe - 0.03; },
       f: function (s) { deplacer(s, "ent", "lampe", BORNES.ent[0]); },
       quoi: function (st, vo) { return vo === "images" ? TRAD("approcher la lampe de l'appareil : plus de lumière") : TRAD("approcher la lampe de l'appareil : plus de lumière, et une source vue sous un plus grand angle, qui éclaire tout le champ"); },
-      comment: function () { return TRAD("Glisser la lampe sur le banc d'entrée, vers l'appareil (ou ↑ quand elle est choisie)."); } },
+      comment: function () { return TRAD("Glisser la lampe sur le banc d'entrée, vers l'appareil{0}.", [gesteCoque("lampe-pres")]); } },
     { id: "entree-retirer", voies: ["franges"],
       possible: function (st) { return st.ent.coll != null; },
       f: function (s) { s.ent.coll = null; },
       quoi: function () { return TRAD("retirer la lentille d'entrée : la lumière arrive alors sur les miroirs sous toutes les inclinaisons, et chacune donne son anneau"); },
-      comment: function () { return TRAD("Un clic sur sa carte (étagère, onglet Entrée), ou Suppr."); } },
+      comment: function () { return TRAD("Un clic sur sa carte (étagère, onglet Entrée){0}.", [gesteCoque("suppr")]); } },
     { id: "lampe-sodium", voies: ["franges"],
       possible: function (st) { return lampe(st).type === "filament"; },
       f: function (s) { s.lampe = "na"; normaliserPorte(s); },
@@ -1514,7 +1518,7 @@
     if (parM1 && st.feuille !== "M2") return { cle: "c-feuille", t1: TRAD("Cacher M₂ avec une feuille de papier : il ne reste que l'image donnée par M₁ et, à côté, plus pâle, son fantôme (le reflet sur une face de la compensatrice, que traverse la lumière qui va vers M₁). Sans la feuille, on ne sait pas laquelle des deux taches amener sur le fantôme."),
       t2: TRAD("Étagère, onglet Accessoires : glisser la feuille sur M₂ (un clic sur sa carte la pose aussi sur M₂).") + POUR_MOI };
     if (R.sombre) return { cle: "sombre", t1: vue(st) === "oeil" ? TRAD("Trop peu de lumière pour y voir une figure à l'œil.") : TRAD("Pas assez de lumière sur l'écran pour y voir une figure."),
-      t2: st.iris != null && st.iris < R_DEPOLI ? TRAD("Ouvrir un peu l'iris (molette ou glisser vers le haut, sur sa pastille), ou approcher l'écran, ou observer à l'œil.") : TRAD("Approcher l'écran ou la lampe, ou observer à l'œil.") };
+      t2: st.iris != null && st.iris < R_DEPOLI ? (TAC ? TRAD("Ouvrir un peu l'iris (glisser vers le haut sur sa pastille), ou approcher l'écran, ou observer à l'œil.") : TRAD("Ouvrir un peu l'iris (molette ou glisser vers le haut, sur sa pastille), ou approcher l'écran, ou observer à l'œil.")) : TRAD("Approcher l'écran ou la lampe, ou observer à l'œil.") };
     if (c === "comp") {
       if (parM1) return at ? soin({ cle: "cs", t1: TRAD("confondre exactement le fantôme et l'image principale avec B₁ et B₂ ; puis rendre les anneaux bien ronds près du contact optique."), t2: gesteComp(st) })
         : { cle: "c-B", t1: TRAD("L'image principale et, plus pâle, son fantôme sont séparés : la compensatrice n'est pas parallèle à la séparatrice ; amener le fantôme sur l'image principale avec B₁ et B₂."), t2: gesteComp(st) + POUR_MOI };
@@ -1528,7 +1532,7 @@
       if (lampe(st).type === "point") return at ? soin({ cle: "gs-laser", t1: TRAD("confondre exactement les deux taches avec C₁ et C₂."), t2: gesteAlpha(st, false) })
         : { cle: "g-laser", t1: TRAD("Superposer les deux taches sur l'écran avec C₁ et C₂ : M₂* devient à peu près parallèle à M₁."), t2: gesteAlpha(st, false) };
       if (!at) return { cle: "g-C", t1: TRAD("Superposer au mieux les deux images du diaphragme avec C₁ et C₂, réglage grossier de M₂ : M₁ et M₂* deviennent à peu près parallèles."), t2: gesteAlpha(st, false) };
-      return soin(G.thetaS >= 2.5e-3 ? { cle: "gs-iris", t1: TRAD("fermer l'iris au plus petit : les taches rétrécissent, leur écart se juge mieux."), t2: FERMER_IRIS }
+      return soin(G.thetaS >= 2.5e-3 ? { cle: "gs-iris", t1: TRAD("fermer l'iris au plus petit : les taches rétrécissent, leur écart se juge mieux."), t2: FERMER_IRIS() }
         : { cle: "gs-C", t1: TRAD("confondre exactement les deux images avec C₁ et C₂."), t2: gesteAlpha(st, false) });
     }
     if (c === "fin") {
@@ -1571,7 +1575,7 @@
       return { cle: "b-C3", t1: TRAD("Modifier très légèrement C₃ : en lumière blanche, on ne voit de franges qu'au voisinage immédiat du contact optique."), t2: sensBlanc(st, CO) };
     }
     if (at) return soin({ cle: "os-blanc", t1: TRAD("préciser le contact en lumière blanche, en coin d'air : des couleurs n'apparaissent qu'au voisinage immédiat du contact (manipulation « Lumière blanche »)."),
-      t2: TRAD("Incliner un miroir avec C₁ ou C₂ et observer le plan des miroirs ; puis étagère, onglet Sources : un clic sur la carte Lanterne, et charioter très lentement (Ctrl+Maj et molette sur C₃).") });
+      t2: TRAD("Incliner un miroir avec C₁ ou C₂ et observer le plan des miroirs ; puis étagère, onglet Sources : un clic sur la carte Lanterne, et charioter très lentement ({0} sur C₃).", [gesteCoque("chariot")]) });
     if (m.V < 0.35) {
       d = diagBrouille(st, CO, R, "n");
       if (/-alpha$/.test(d.cle)) d.t1 = TRAD("Le champ reste brouillé : faire tendre α vers 0 en affinant C₁ et C₂ tout en chariotant ; A₁ et A₂ pour finir.");
@@ -1583,7 +1587,7 @@
   // Lumière blanche : le sens du chariotage qui fait apparaître des franges (variantes de l'état), sinon les deux.
   function sensBlanc(st, CO) {
     var sens = sensBlancSigne(st, CO);
-    return sens ? geste("C3", sens) : TRAD("Charioter très lentement, d'un côté puis de l'autre (Ctrl+Maj et molette sur C₃ : un dixième de micromètre par cran).");
+    return sens ? geste("C3", sens) : TRAD("Charioter très lentement, d'un côté puis de l'autre ({0} sur C₃ : un dixième de micromètre par cran).", [gesteCoque("chariot")]);
   }
   function sensBlancSigne(st, CO) {
     var best = 0, sens = 0;
@@ -1635,22 +1639,24 @@
     if (c === "localisation" && R.sombre && ponctuelle(st)) return { cle: "z-sombre", t1: TRAD("Source presque ponctuelle : les franges sont partout, mais peu lumineuses."),
       t2: st.det === "ecran" ? TRAD("Approcher l'écran de la lentille, ou observer à l'œil (étagère, onglet Sortie : un clic sur la carte Œil).") : TRAD("Ouvrir un peu le diaphragme, juste assez pour y voir.") };
     if (R.sombre) return { cle: "sombre", t1: vue(st) === "oeil" ? TRAD("Trop peu de lumière pour y voir une figure à l'œil.") : TRAD("Pas assez de lumière sur l'écran pour y voir une figure."),
-      t2: st.iris != null && st.iris < R_DEPOLI ? TRAD("Ouvrir l'iris (molette ou glisser vers le haut, sur sa pastille), ou approcher l'écran, ou observer à l'œil.") : TRAD("Approcher l'écran ou la lampe, ou observer à l'œil.") };
+      t2: st.iris != null && st.iris < R_DEPOLI ? (TAC ? TRAD("Ouvrir l'iris (glisser vers le haut sur sa pastille), ou approcher l'écran, ou observer à l'œil.") : TRAD("Ouvrir l'iris (molette ou glisser vers le haut, sur sa pastille), ou approcher l'écran, ou observer à l'œil.")) : TRAD("Approcher l'écran ou la lampe, ou observer à l'œil.") };
     if (c === "localisation") {
       if (L.type === "filament") return { cle: "z-lampe", t1: TRAD("Travailler avec une lampe spectrale : ses franges se voient loin du contact."), t2: SODIUM };
       if (m.nfr < 1.5 || m.quad >= 1) return { cle: "z-coin", t1: TRAD("Former un coin d'air : incliner un miroir, des franges rectilignes dans le champ."), t2: TRAD("Faire rouler C₁ ou C₂, dans un sens ou dans l'autre.") };
       if (Math.abs(G.e) < 0.02e-3) return { cle: "z-contact", t1: TRAD("Tout près du contact, les franges du coin d'air sont nettes partout : s'en écarter un peu en chariotant."), t2: geste("C3", G.e >= 0 ? 1 : -1) };
       if (G.plan === "miroirs") return { cle: "z-plan", t1: TRAD("Les franges sont dans le plan des miroirs : quitter ce plan, et voir ce qu'elles deviennent."),
-        t2: st.det === "ecran" ? TRAD("Glisser l'écran sur le banc de sortie.") : TRAD("Accommoder plus près ou plus loin (molette sur l'image).") };
+        t2: st.det === "ecran" ? TRAD("Glisser l'écran sur le banc de sortie.")
+          : TRAD("Accommoder plus près ou plus loin ({0}).", [gesteCoque("accommoder-image")]) };
       if (!ponctuelle(st)) return { cle: "z-iris", t1: TRAD("Hors du plan des miroirs, une source étendue brouille les franges du coin d'air : fermer presque entièrement le diaphragme, la source devient presque ponctuelle."),
-        t2: st.iris == null ? TRAD("Poser l'iris : étagère, onglet Entrée, un clic sur sa carte.") : !st.depoli && condLanterne(st) ? TRAD("Poser le dépoli devant la lanterne (étagère, onglet Entrée) : l'iris borne alors la source.") : TRAD("Fermer l'iris : molette vers le bas sur sa pastille, ou la glisser vers le bas.") };
-      return { cle: "z-V", t1: TRAD("Contraste encore faible : fermer davantage le diaphragme."), t2: TRAD("Fermer l'iris : molette vers le bas sur sa pastille, ou la glisser vers le bas.") };
+        t2: st.iris == null ? TRAD("Poser l'iris : étagère, onglet Entrée, un clic sur sa carte.") : !st.depoli && condLanterne(st) ? TRAD("Poser le dépoli devant la lanterne (étagère, onglet Entrée) : l'iris borne alors la source.") : FERMER_IRIS() };
+      return { cle: "z-V", t1: TRAD("Contraste encore faible : fermer davantage le diaphragme."), t2: FERMER_IRIS() };
     }
     if (c === "cannele") {
       if (L.type !== "filament") return { cle: "k-lampe", t1: TRAD("Le spectre cannelé se voit en lumière blanche, dans le blanc d'ordre supérieur."), t2: TRAD("Étagère, onglet Sources : un clic sur la carte Lanterne, elle remplace la lampe.") };
       if (vue(st) !== "ecran") return { cle: "k-ecran", t1: TRAD("La fibre du spectromètre se pose sur l'écran."), t2: TRAD("Étagère, onglet Sortie : un clic sur la carte Écran.") };
       if (!(st.capteur && st.capteur.type === "fibre")) return { cle: "k-fibre", t1: TRAD("Poser la fibre du spectromètre sur l'écran, dans le blanc d'ordre supérieur, à quelques franges de la frange achromatique."),
-        t2: TRAD("Mesurer ▾, au-dessus de l'image : Fibre (spectromètre) ; puis la glisser sur l'écran.") };
+        t2: TEL ? TRAD("Feuille Observation, bouton « Fibre (spectromètre) » ; puis appuyer sur l'écran, là où la poser.")
+          : TRAD("Mesurer ▾, au-dessus de l'image : Fibre (spectromètre) ; puis la glisser sur l'écran.") };
       if (!(R.cannele && R.cannele.amp > 0.3)) return { cle: "k-serre", t1: TRAD("Les cannelures, trop serrées, ne sont plus séparées par le spectromètre : rapprocher la fibre de la frange achromatique, ou trouver d'abord les franges de lumière blanche (manipulation « Lumière blanche »)."),
         t2: TRAD("Glisser la fibre sur l'écran, vers la frange achromatique.") };
       return { cle: "k-newton", t1: TRAD("Trop près de la frange achromatique, dans les teintes de Newton : le spectre n'a qu'une ou deux cannelures ; éloigner la fibre dans le blanc d'ordre supérieur."),
@@ -1659,10 +1665,10 @@
     if (c === "mercure") {
       if (st.lampe !== "hgc" && st.lampe !== "hgcb") return { cle: "m-lampe", t1: TRAD("Prendre la lampe au mercure sans son filtre : plusieurs raies, de la verte au violet."), t2: TRAD("Étagère, onglet Sources : un clic sur la carte Mercure, elle remplace la lampe.") };
       if (hgVert(st)) return { cle: "m-filtre", t1: TRAD("Retirer le filtre interférentiel posé devant la lampe : c'est lui qui ne garde qu'une raie."),
-        t2: TRAD("Un clic sur la carte Filtre (étagère, onglet Entrée), ou Suppr quand le filtre est choisi.") };
+        t2: TRAD("Un clic sur la carte Filtre (étagère, onglet Entrée){0}.", [gesteCoque("suppr-filtre")]) };
       if (G.plan !== "miroirs" && G.plan !== "infini") return { cle: "m-plan", t1: TRAD("Observer un coin d'air dans le plan des miroirs : beaucoup de franges, d'épaisseurs différentes, dans le même champ."), t2: gesteDetecteur(st, "miroirs") };
       if (R.Vvert == null) return { cle: "m-conv", t1: TRAD("Éclairer les miroirs par une source étendue : dépoli près de la lampe, sans lentille d'entrée."),
-        t2: !st.depoli ? TRAD("Poser le dépoli : étagère, onglet Entrée.") : TRAD("Retirer la lentille d'entrée : un clic sur sa carte (étagère, onglet Entrée), ou Suppr.") };
+        t2: !st.depoli ? TRAD("Poser le dépoli : étagère, onglet Entrée.") : TRAD("Retirer la lentille d'entrée : un clic sur sa carte (étagère, onglet Entrée){0}.", [gesteCoque("suppr")]) };
       if (!(R.Vvert > 0.5)) return { cle: "m-loin", t1: TRAD("Même la raie verte seule n'y donnerait plus de franges contrastées : charioter vers le contact optique."), t2: gesteC3(st, 0) };
       if (G.plan === "miroirs" && m.nfr < 20) return { cle: "m-coin", t1: TRAD("Incliner davantage un miroir : beaucoup de franges dans le champ, dont le contraste varie le long du coin d'air."), t2: TRAD("Faire rouler C₁ ou C₂, dans un sens ou dans l'autre.") };
       return { cle: "m-C3", t1: TRAD("Les franges des différentes raies sont encore presque en phase : charioter lentement, leur contraste fluctue."), t2: TRAD("Faire rouler C₃ lentement, dans un sens ou dans l'autre.") };
@@ -1670,7 +1676,7 @@
     if (c === "blanc" || c === "lamelle") {
       if (G.plan !== "miroirs") return { cle: "r-plan", t1: TRAD("Les franges du coin d'air sont localisées au voisinage des miroirs : l'œil y accommode (dépoli près de la lampe, diaphragme grand ouvert), ou on forme sur l'écran l'image des miroirs avec la lentille de 20 cm."),
         t2: gesteDetecteur(st, "miroirs") };
-      if (!m.nl) return { cle: "r-champ", t1: TRAD("Le champ est presque noir : ouvrir largement le diaphragme, ou approcher la lampe."), t2: st.iris != null ? TRAD("Ouvrir l'iris : molette vers le haut sur sa pastille, ou la glisser vers le haut.") : TRAD("Approcher la lampe des miroirs.") };
+      if (!m.nl) return { cle: "r-champ", t1: TRAD("Le champ est presque noir : ouvrir largement le diaphragme, ou approcher la lampe."), t2: st.iris != null ? OUVRIR_IRIS() : TRAD("Approcher la lampe des miroirs.") };
       if (L.type === "spectrale" && m.nfr < 1.5 && !(c === "blanc" && m.V < 0.35))
         return { cle: "b-coin", t1: TRAD("Incliner un miroir pour former un coin d'air : plus il y a de franges, plus le champ couvre d'épaisseurs, et plus vite on y trouve le contact en lumière blanche."), t2: TRAD("Faire rouler C₁ ou C₂, dans un sens ou dans l'autre.") };
       if (c === "blanc" && L.type === "spectrale") return { cle: "b-lampe", t1: TRAD("Au voisinage du contact optique, en coin d'air, remplacer la lampe à sodium par une source de lumière blanche."), t2: TRAD("Étagère, onglet Sources : un clic sur la carte Lanterne, elle remplace la lampe.") };
@@ -1690,27 +1696,29 @@
       if (G.plan !== "infini" && !((c === "coherence" || c === "mercure") && G.plan === "miroirs")) return { cle: "n-infini", t1: TRAD("Les anneaux sont localisés à l'infini : l'œil accommode à l'infini (dépoli près de la lampe), ou on les recueille sur un écran dans le plan focal image de la lentille de 1 m."),
         t2: gesteDetecteur(st, "infini") };
       if (G.collimate || !m.nl) return { cle: "n-conv", t1: TRAD("Pour voir les anneaux, il faut un faisceau convergent vers les miroirs : dépoli près de la lampe, ou le condenseur, qui forme l'image de la lampe sur les miroirs."),
-        t2: !st.depoli && st.ent.cond == null ? TRAD("Poser le dépoli ou le condenseur : étagère, onglet Entrée.") : st.iris != null ? TRAD("Ouvrir l'iris : molette vers le haut sur sa pastille, ou la glisser vers le haut.") : TRAD("Retirer la lentille d'entrée : un clic sur sa carte (étagère, onglet Entrée), ou Suppr.") };
+        t2: !st.depoli && st.ent.cond == null ? TRAD("Poser le dépoli ou le condenseur : étagère, onglet Entrée.") : st.iris != null ? OUVRIR_IRIS() : TRAD("Retirer la lentille d'entrée : un clic sur sa carte (étagère, onglet Entrée){0}.", [gesteCoque("suppr")]) };
       if (c === "defilement" && st.det !== "ecran") return { cle: "p-ecran", t1: TRAD("La photodiode se pose sur l'écran, au foyer de la lentille de 1 m."), t2: TRAD("Étagère, onglet Sortie : un clic sur la carte Écran, puis le placer au foyer de la lentille 1 m.") };
       if (c === "rayons" && st.det !== "ecran") return { cle: "y-ecran", t1: APPLIS.rayons, t2: TRAD("Étagère, onglet Sortie : un clic sur la carte Écran, puis le placer au foyer de la lentille 1 m.") };
       if (c !== "coherence" && m.V < 0.35) {
         return diagBrouille(st, CO, R, "n");
       }
       if (c === "coherence" && G.plan === "miroirs" && R.Vgeom != null && R.Vgeom <= 0.25) return { cle: "h-iris", t1: TRAD("En coin d'air, la source étendue brouille aussi les franges quand l'épaisseur grandit : fermer le diaphragme, pour ne voir que l'effet de la largeur de la raie."),
-        t2: st.iris == null ? TRAD("Poser l'iris : étagère, onglet Entrée, un clic sur sa carte.") : TRAD("Fermer l'iris : molette vers le bas sur sa pastille, ou la glisser vers le bas.") };
+        t2: st.iris == null ? TRAD("Poser l'iris : étagère, onglet Entrée, un clic sur sa carte.") : FERMER_IRIS() };
       if (c === "coherence") return { cle: "h", t1: APPLIS.coherence, t2: Math.abs(epaisseur(st)) < 0.3e-3 ? TRAD("Partir du contact et faire rouler C₃ toujours dans le même sens.") : TRAD("Continuer de charioter dans le même sens, jusqu'au brouillage.") };
       if (c === "doublet") return { cle: "d", t1: APPLIS.doublet, t2: ((st.anti || []).length ? TRAD("Un brouillage est repéré : continuer de charioter dans le même sens, le contraste revient.") : TRAD("Charioter lentement, et s'arrêter quand les anneaux disparaissent.")) };
       if (!m.centreDedans) return { cle: "n-centre", t1: TRAD("Les anneaux ne sont pas centrés : M₁ et M₂* sont encore inclinés l'un par rapport à l'autre ; corriger avec C₁ et C₂, puis A₁ et A₂."),
         t2: gesteAlpha(st, Math.hypot(inclinaison(st).ax, inclinaison(st).ay) < 0.03e-3) };
       if (c === "defilement") return !(st.capteur && st.capteur.type === "photodiode")
-        ? { cle: "p-pose", t1: TRAD("Poser la photodiode sur l'écran, au centre des anneaux : elle y suit leur défilement quand on chariote."), t2: TRAD("Mesurer ▾, au-dessus de l'image : Photodiode ; puis la glisser au centre des anneaux.") }
+        ? { cle: "p-pose", t1: TRAD("Poser la photodiode sur l'écran, au centre des anneaux : elle y suit leur défilement quand on chariote."), t2: TEL ? TRAD("Feuille Observation, bouton « Photodiode » ; puis appuyer au centre des anneaux.")
+          : TRAD("Mesurer ▾, au-dessus de l'image : Photodiode ; puis la glisser au centre des anneaux.") }
         : { cle: "p-centre", t1: TRAD("La photodiode n'est pas au centre des anneaux : là seulement, un anneau naît ou disparaît à chaque frange."), t2: TRAD("Glisser la photodiode jusqu'au centre des anneaux.") };
       if (c === "rolecomp") {
         if (Math.abs(G.e) >= 0.35e-3) return { cle: "q-loin", t1: TRAD("Se rapprocher du contact optique : c'est là que la forme des anneaux se juge le mieux."), t2: gesteC3(st, 0) };
         if (m.nfr < 0.35) return { cle: "q-peu", t1: TRAD("Trop près du contact pour juger de la forme des anneaux : s'en éloigner un peu."), t2: geste("C3", epaisseur(st) >= 0 ? 1 : -1) };
         return { cle: "q-B", t1: TRAD("Tourner la compensatrice : elle n'est plus parallèle à la séparatrice, les anneaux s'allongent en ellipses."), t2: TRAD("Faire rouler B₁ ou B₂, dans un sens ou dans l'autre.") };
       }
-      if (c === "rayons") return { cle: "y", t1: APPLIS.rayons, t2: !(st.capteur && st.capteur.type === "barrette") ? TRAD("Poser la barrette sur l'écran : Mesurer ▾, au-dessus de l'image.") : m.nfr < 5 ? TRAD("Charioter pour éloigner du contact : plus d'anneaux dans le champ.") : "" };
+      if (c === "rayons") return { cle: "y", t1: APPLIS.rayons, t2: !(st.capteur && st.capteur.type === "barrette") ? (TEL ? TRAD("Poser la barrette sur l'écran : feuille Observation, bouton « Barrette CCD ».")
+          : TRAD("Poser la barrette sur l'écran : Mesurer ▾, au-dessus de l'image.")) : m.nfr < 5 ? TRAD("Charioter pour éloigner du contact : plus d'anneaux dans le champ.") : "" };
     }
     return { cle: "?", t1: "", t2: "" };
   }
@@ -1803,6 +1811,15 @@
   // ================= interface ==========================================================================
   // ======================================================================================================
   var P = root.VITRINE_PAILLASSE = root.VITRINE_PAILLASSE || { instruments: {} };
+  // Désignation d'un geste par la table de la coque (`P.geste`, cf. _app-paillasse.js) : une phrase, le geste
+  // en paramètre, au doigt ou à la souris. Sans navigateur, la coque n'est pas chargée (module.exports plus haut) :
+  // la phrase reste sans désignation, jamais « undefined ».
+  function gesteCoque(nom) { return P && P.geste ? P.geste(nom) : ""; }
+  // Téléphone : `PHONE` vit dans `monter`, mais les textes d'indice sont rendus par des fonctions du module
+  // (GESTES, indiceReglage), qui ne le voient pas. `monter` recopie `PHONE` dans TEL dès le montage.
+  // `TAC`, lui, dit TACTILE (tout appareil au doigt, tablette comprise) : c'est ce qui décide des DÉSIGNATIONS DE
+  // GESTES (molette, clic droit, Maj contre glisser, appui long, Fin), la disposition restant à TEL.
+  var TEL = false, TAC = false;
   var CLE_GRAINE_DOUCE = 1;
   // Bancs comprimés (graduations en vraies distances) ; appareil à l'échelle (1 unité = 1 mm).
   var KE = 0.30, KS = 0.14;
@@ -1814,6 +1831,10 @@
 
   function creer(K) {
     var CO = root.VITRINE_MICHELSON, svg = K.svg, el = K.el;
+    // Téléphone : la vue de dessus ne montre qu'une zone à la fois, et ce qui encombre s'en va (cf. _app-paillasse-mobile.js).
+    var PHONE = !!(K.Mobile && K.Mobile.phone);
+    TEL = PHONE;
+    TAC = !!(K.Mobile && K.Mobile.tactile);
     var BAL = CO.balance();
     var mem = K.memoire.lire(), st;
     if (mem && mem.v === 1 && mem.cache && mem.ent && mem.sor) st = mem;
@@ -2265,6 +2286,8 @@
       dessinerBancs(g);
       // compensatrice : zone de clic sur ses lames (la choisir), contour doré quand elle l'est
       var gc = svg("g", { "data-el": "comp", transform: "translate(-8 8) rotate(45)" }, g);
+      gc.setAttribute("data-a3", TRAD("<b>Compensatrice</b> — clic : la choisir · {0} : le menu, « Régler la compensatrice » (mise parallèle à la séparatrice, l'étape 1 sautée) · B₁ l'oriente, B₂ règle son excentricité", [K.geste("menu")]));
+      K.haloRect(gc, { x: -28, y: -6, width: 56, height: 12 }, 14);     // 12 unités d'épaisseur : halo au doigt
       svg("rect", { x: -28, y: -6, width: 56, height: 12, fill: "transparent" }, gc);
       if (st.sel === "comp") svg("rect", { x: -28, y: -5, width: 56, height: 10, rx: 3, fill: "none", stroke: "#e0b84c", "stroke-width": 1.2 }, gc);
       majVisMobiles();
@@ -2337,6 +2360,8 @@
     // Lamelle couvre-objet devant une partie du miroir (vue par la tranche) ; on fait glisser son bord le long du miroir.
     function lamelle(g, y2) {
       var L = st.lamelle, m1 = L.miroir === "M1", b = L.bord, gq = svg("g", { class: m1 ? "pl-glisse-v" : "pl-glisse-h", "data-el": "lamelle" }, g);
+      // la lame ne fait que 1,6 unité d'épaisseur : au doigt, un halo transparent (cf. `K.haloRect`) la rend saisissable
+      K.haloRect(gq, m1 ? { x: -126.5, y: b, width: 1.6, height: 22 - b } : { x: b, y: y2 + 3.2, width: 22 - b, height: 1.6 }, 16);
       if (m1) svg("rect", { x: -126.5, y: b, width: 1.6, height: 22 - b, fill: "#cfeaf5", "fill-opacity": .75, stroke: "#9fd3e8", "stroke-width": .4 }, gq);
       else svg("rect", { x: b, y: y2 + 3.2, width: 22 - b, height: 1.6, fill: "#cfeaf5", "fill-opacity": .75, stroke: "#9fd3e8", "stroke-width": .4 }, gq);
       txt(gq, m1 ? -121 : 25, m1 ? 28 : y2 + 12, TRAD("lamelle"), "pl-lab", m1 ? "middle" : "start");
@@ -2357,6 +2382,12 @@
     }
     dessinerFixe();
     D.setAttribute("viewBox", VB.x + " " + VB.y + " " + VB.w + " " + VB.h);
+    // Téléphone : la vue de dessus s'ouvre sur le MONTAGE ENTIER, lampe (et son dépoli, qu'on retire au menu) et
+    // écran compris, en unités du dessin (1 unité = 1 mm) — les organes ne changent pas, seul le cadrage du SVG :
+    // tous les gestes continuent de désigner ce qu'ils dessinent. Un cadrage plus serré sur les miroirs laissait la
+    // lampe et l'écran sous la barre du bas, hors d'atteinte sans avoir deviné qu'on peut dézoomer. Le doigt fait le
+    // reste (pincement pour lire une vis, déplacement sur le fond).
+    if (PHONE) K.Mobile.cadrer([-230, -270, 660, 600]);
 
     // ================= sélection, glisser, clic droit, clavier =================
     // Le dessin passe dans une scène (position relative : l'étagère flottante y vit) ; le bandeau de
@@ -2452,6 +2483,13 @@
         }
         if (bancDe(id)) it.push({ lab: TRAD("Position…"), k: TRAD("clic sur le nombre"), act: function () { taperPosition(id); } });
         if (!/^(lampe|det)$/.test(id)) it.push({ lab: TRAD("Retirer"), k: TRAD("Suppr"), act: function () { retirer(id); modifie("dessin optique loupe obs etagere"); } });
+      } else if (id === "comp") {
+        // La compensatrice a son réglage propre, et c'est le seul moyen d'y arriver sur téléphone (le bandeau du
+        // Michelson n'y est pas) : le menu le porte, à la place du bandeau absent.
+        choisir("comp");
+        // le menu ne porte que des ACTIONS : ni titre, ni notice (le bandeau et l'aide les donnent, et une ligne de
+        // titre en capitales dorées dans un menu se lit comme un bouton qui ne fait rien)
+        it.push({ lab: TRAD("Régler la compensatrice"), act: reglerComp });
       } else if (mir) {
         var m = mir.getAttribute("data-mir"), mn = m === "M1" ? "M₁" : "M₂";
         it.push({ tit: TRAD("Miroir {0}", [mn]) });
@@ -2536,6 +2574,15 @@
     }
     function boutonBD(texte, a3, f, cls) { var x = K.bouton(BD, texte, f, cls || "pl-btn-p"); x.setAttribute("data-a3", a3); return x; }
     function retirerBtn(id) { boutonBD(TRAD("Retirer"), TRAD("<b>Retirer</b> — {0}", [k_(TRAD("Suppr"))]), function () { retirer(id); modifie("dessin optique loupe obs etagere"); }); }
+    // Réglage parfait de la compensatrice : B₁ et B₂ à zéro (mise exactement parallèle à la séparatrice), les
+    // deux vis redessinées, l'étape « comp » marquée sautée si elle n'était pas déjà atteinte. Une seule
+    // implémentation, deux portes : le bouton du bandeau (ordinateur) et le menu de la compensatrice
+    // (clic droit ; appui long sur téléphone, où le bandeau n'existe pas).
+    function reglerComp() {
+      compReglee(st); V.B1.dessiner(); V.B2.dessiner();
+      if (!atteinte(st.etapes.comp)) st.etapes.comp = "sautee";
+      majEtapes(); modifie();
+    }
     var cleBD = null, bdIris = null, bdLant = null;
     function majBandeau(force) {
       var id = st.sel && present(st.sel) ? st.sel : null;
@@ -2549,7 +2596,8 @@
         return;
       }
       cleBD = cle; BD.innerHTML = ""; bdIris = null; bdLant = null;
-      if (!id) { el("span", "bc-vide", BD, TRAD("Cliquer un élément d'un banc pour le régler ({0} : l'un après l'autre), ou en poser un depuis l'étagère", [k_("Tab")])); return; }
+      if (!id) { el("span", "bc-vide", BD, TAC ? TRAD("Appui sur un élément d'un banc pour le régler, ou en poser un depuis l'étagère")
+        : TRAD("Cliquer un élément d'un banc pour le régler ({0} : l'un après l'autre), ou en poser un depuis l'étagère", [k_("Tab")])); return; }
       var nm = el("span", "bc-bd-nom", BD, K.Dessin.svgMini(figureEl(id)) + "<span></span>"); nm.lastChild.textContent = id === "lampe" ? lampe(st).nom.charAt(0).toUpperCase() + lampe(st).nom.slice(1) : nomEl(id);
       var nG = sels().filter(function (q) { return bancDe(q) === bancDe(id); }).length;
       if (nG > 1) el("span", "bc-vide", BD, TRAD("+ {0} autre{1} choisi{1} : ils bougent ensemble", [nG - 1, nG > 2 ? "s" : ""])).setAttribute("data-a3",
@@ -2620,11 +2668,7 @@
         K.seg(BD, [["ecran", TRAD("Écran")], ["oeil", TRAD("Œil")]], st.det, changerDet);
         if (st.det === "oeil") el("span", "bc-vide", BD, TRAD("ses réglages : sous l'image"));
       } else if (id === "comp") {
-        boutonBD(TRAD("Régler la compensatrice"), TRAD("<b>Régler la compensatrice</b> — elle est mise exactement parallèle à la séparatrice ; l'étape 1 est sautée"), function () {
-          compReglee(st); V.B1.dessiner(); V.B2.dessiner();
-          if (!atteinte(st.etapes.comp)) st.etapes.comp = "sautee";
-          majEtapes(); modifie();
-        }, "pl-btn");
+        boutonBD(TRAD("Régler la compensatrice"), TRAD("<b>Régler la compensatrice</b> — elle est mise exactement parallèle à la séparatrice ; l'étape 1 est sautée"), reglerComp, "pl-btn");
         el("span", "bc-vide", BD, TRAD("B₁ l'oriente, B₂ règle son excentricité"));
       } else if (id === "feuille" || id === "lamelle") {
         var cur = id === "feuille" ? st.feuille : st.lamelle.miroir;
@@ -2666,8 +2710,10 @@
           return c;
         }).concat([el_("cond"), el_("coll")]);
         var cf = el_("filtre");
-        cf.a3 = TRAD("<b>Filtre</b> — devant la lampe, sur le porte-dépoli, pour toutes les lampes (un seul à la fois) · clic : {0} · sa couleur : au bandeau, ou clic droit",
-          [cf.pose ? TRAD("le retirer") : TRAD("poser le {0}", [FILTRES[FILTRE_DEFAUT].nom])]);
+        cf.a3 = TAC ? TRAD("<b>Filtre</b> — devant la lampe, sur le porte-dépoli, pour toutes les lampes (un seul à la fois) · clic : {0} · sa couleur : appui long sur le filtre",
+          [cf.pose ? TRAD("le retirer") : TRAD("poser le {0}", [FILTRES[FILTRE_DEFAUT].nom])])
+          : TRAD("<b>Filtre</b> — devant la lampe, sur le porte-dépoli, pour toutes les lampes (un seul à la fois) · clic : {0} · sa couleur : au bandeau, ou clic droit",
+            [cf.pose ? TRAD("le retirer") : TRAD("poser le {0}", [FILTRES[FILTRE_DEFAUT].nom])]);
         E.splice(2, 0, cf);      // après le dépoli et l'iris, devant le condenseur et la lentille
         if (pt) E.push(carte("lc", TRAD("Objectif ×{0}", [objectif(st)]), { med: "conv", mo: "×" + objectif(st) }, st.lc !== false,
           TRAD("<b>Objectif de microscope ×{0}</b> vissé sur le laser — clic : {1} · ×10, ×20, ×40 : au bandeau du laser", [objectif(st),
@@ -2979,6 +3025,11 @@
 
     // ---- capteurs posés sur l'écran (barrette, photodiode, fibre), au-dessus de l'image ----
     var NOMS_CAPTEUR = { barrette: TRAD("Barrette CCD"), photodiode: "Photodiode", fibre: TRAD("Fibre du spectromètre") };
+    // Les trois capteurs qu'on pose sur l'écran : la liste sert au menu « Mesurer ▾ » de l'ordinateur et, au doigt,
+    // aux trois boutons de la feuille Observation (`dessinerObs`) — une seule définition, donc jamais deux ordres.
+    var CAPTEURS = [["barrette", TRAD("Barrette CCD"), TRAD("profil d'éclairement le long de la barrette")],
+      ["photodiode", "Photodiode", TRAD("éclairement en fonction du déplacement du chariot")],
+      ["fibre", TRAD("Fibre (spectromètre)"), TRAD("spectre de la lumière en ce point")]];
     function placerCapteur(g, c) {
       var k = 220 / W_VUE.ecran;
       g.setAttribute("transform", "translate(" + (220 + c.x * k) + " " + (220 - c.y * k) + ") rotate(" + (-(c.ang || 0)) + ")");
@@ -3026,13 +3077,43 @@
       else st.capteur = { type: type, x: type === "barrette" ? 0 : c ? c.x : 0, y: type === "barrette" ? -0.05 : c ? c.y : 0, ang: 0 };
       CAP.nouveau(); modifie("obs");
     }
+    // Au doigt, un TAP sur l'image pose le capteur à l'endroit visé : sans lui, il faudrait l'attraper au pixel près
+    // avant de pouvoir le placer. Le capteur lui-même garde son glisser (`prise`, plus bas) ; un tap, c'est-à-dire ni
+    // un glisser ni un appui long, donc on relève le départ et l'arrivée du doigt.
+    var TAPC = null;
+    cvWrap.addEventListener("pointerdown", function (ev) {
+      TAPC = null;
+      if (!PHONE || ev.button || vue(st) !== "ecran" || !st.capteur) return;
+      if (ev.target.closest && ev.target.closest(".pl-capteur-t")) return;   // le capteur : il se glisse
+      TAPC = { x: ev.clientX, y: ev.clientY, id: ev.pointerId, t: maintenant(), bouge: false };
+    });
+    // un glisser, même revenu près de son départ, n'est pas un tap ; un pincement (la couche annule le geste) non plus
+    cvWrap.addEventListener("pointermove", function (ev) {
+      if (TAPC && TAPC.id === ev.pointerId && Math.hypot(ev.clientX - TAPC.x, ev.clientY - TAPC.y) > 8) TAPC.bouge = true;
+    });
+    ["pointercancel", "pointerleave"].forEach(function (t) { cvWrap.addEventListener(t, function () { TAPC = null; }); });
+    cvWrap.addEventListener("pointerup", function (ev) {
+      var q = TAPC; TAPC = null;
+      if (!q || q.bouge || q.id !== ev.pointerId || Math.hypot(ev.clientX - q.x, ev.clientY - q.y) > 8 || maintenant() - q.t > 500) return;
+      var r = surc.getBoundingClientRect(), c = st.capteur;
+      if (!c || !r.width || !r.height) return;
+      // écran → unités de la surimpression (viewBox 0 0 440 440 dans une boîte carrée), puis unités de l'écran
+      // observé : même conversion que le glisser du capteur, bornée au carré de l'image.
+      var k = 220 / W_VUE.ecran;
+      var u = clamp((ev.clientX - r.left) / r.width * 440, 0, 440), v = clamp((ev.clientY - r.top) / r.height * 440, 0, 440);
+      c.x = clamp((u - 220) / k, -W_VUE.ecran, W_VUE.ecran);
+      c.y = clamp((220 - v) / k, -W_VUE.ecran, W_VUE.ecran);
+      var g = surc.querySelector(".pl-capteur-t");
+      if (g) placerCapteur(g, c);
+      CAP.sale = true; modifie("obs");
+    });
 
     // ---- affichage du capteur : panneau flottant, gardé à côté du cahier ----
     // `rep` : les deux repères A et B de la courbe de la photodiode, en positions ABSOLUES du chariot (mm, même grandeur
     // que c3Vu) — hors de l'état, comme `pd` : une pose n'est ni sauvée ni annulée par Ctrl+Z.
     var CAP = { sale: true, fin: false, t: 0, pd: null, echelle: 0, tDessin: 0, donnees: null, rep: null, vueMil: null };
     var REP_CAP = { photodiode: { unite: " µm", dec: 1, ech: 1000 }, fibre: { unite: " nm", dec: 2, ech: 1 }, barrette: { unite: " mm", dec: 3, ech: 1 } };
-    CAP.panneau = K.panneau("pl-capteur", TRAD("Capteur"), { libre: true });
+    CAP.panneau = K.panneau("pl-capteur", TRAD("Capteur"), { libre: true, pliable: true });
     (function () {
       var C = CAP.panneau.corps;
       CAP.titre = CAP.panneau.el.querySelector(".pl-pan-t span");
@@ -3114,7 +3195,8 @@
       CAP.lect = CAP.lectD = CAP.lectP = CAP.lectIn = CAP.bRep = null; CAP.pdAxes = null;
       var c = st.capteur, ouvert = !!c && vue(st) === "ecran";
       if (c) CAP.titre.textContent = NOMS_CAPTEUR[c.type];
-      if (ouvert !== CAP.panneau.ouvert()) { var sb = CAP.panneau.surBascule; CAP.panneau.surBascule = null; CAP.panneau.basculer(ouvert); CAP.panneau.surBascule = sb; }
+      // repliée, elle se rouvre quand on change de capteur ou qu'on en pose un : le bouton vient d'être touché
+      if (ouvert !== CAP.panneau.ouvert() || (ouvert && CAP.panneau.plie())) { var sb = CAP.panneau.surBascule; CAP.panneau.surBascule = null; CAP.panneau.basculer(ouvert); CAP.panneau.surBascule = sb; }
       CAP.pied.innerHTML = "";
       if (!c) return;
       CAP.bGrand = K.bouton(CAP.pied, TRAD("Agrandir"), function () { grand(!CAP.grand); }, "pl-btn-p");
@@ -3125,19 +3207,24 @@
         CAP.bSuivre.title = TRAD("Recentre la vue sur la position du chariot, et la fait de nouveau suivre le chariotage.");
         majSuivre();
         piedReperes();
-        el("span", "pl-cap-n", CAP.pied, TRAD("Charioter : l'éclairement s'inscrit selon le déplacement du chariot. Molette sur le graphe : zoom ; glisser : déplacer la vue. Clic : poser un repère (A, puis B) ; glisser un repère : le déplacer."));
+        el("span", "pl-cap-n", CAP.pied, TAC ? TRAD("Charioter : l'éclairement s'inscrit selon le déplacement du chariot. Glisser le graphe : déplacer la vue. Un appui : poser un repère (A, puis B) ; glisser un repère : le déplacer.")
+          : TRAD("Charioter : l'éclairement s'inscrit selon le déplacement du chariot. Molette sur le graphe : zoom ; glisser : déplacer la vue. Clic : poser un repère (A, puis B) ; glisser un repère : le déplacer."));
       } else if (c.type === "fibre") {
         K.bouton(CAP.pied, TRAD("Fenêtre de la lampe"), function () { c.fen = null; CAP.sale = true; K.modifie(); }, "pl-btn-p");
         K.bouton(CAP.pied, TRAD("Tout le visible"), function () { c.fen = [380, 720]; c.fenLampe = st.lampe + "|" + (st.filtre || ""); CAP.sale = true; K.modifie(); }, "pl-btn-p");
         boutonReel(c);
         piedReperes();
-        el("span", "pl-cap-n", CAP.pied, TRAD("Molette sur le spectre : zoomer autour du pointeur. Glisser : déplacer la fenêtre. Clic : poser un repère (A, puis B) ; glisser un repère : le déplacer. {0}.{1}", [majuscule(capteurs(st).fibre),
+        el("span", "pl-cap-n", CAP.pied, TAC ? TRAD("Glisser le spectre : déplacer la fenêtre. Un appui : poser un repère (A, puis B) ; glisser un repère : le déplacer. {0}.{1}", [majuscule(capteurs(st).fibre),
+          (st.capReels ? TRAD(" Le spectromètre parfait (résolution 0,02 nm, fibre de 50 µm) sépare le doublet du sodium (0,6 nm), que celui-ci ne résout pas.") : "")])
+          : TRAD("Molette sur le spectre : zoomer autour du pointeur. Glisser : déplacer la fenêtre. Clic : poser un repère (A, puis B) ; glisser un repère : le déplacer. {0}.{1}", [majuscule(capteurs(st).fibre),
           (st.capReels ? TRAD(" Le spectromètre parfait (résolution 0,02 nm, fibre de 50 µm) sépare le doublet du sodium (0,6 nm), que celui-ci ne résout pas.") : "")]));
       } else {
         K.bouton(CAP.pied, TRAD("Barrette entière"), function () { c.zb = null; CAP.sale = true; CAP.donnees = null; K.modifie(); }, "pl-btn-p");
         boutonReel(c);
         piedReperes();
-        el("span", "pl-cap-n", CAP.pied, TRAD("{0}.{1} Molette sur le profil : zoomer autour du pointeur, qui donne la position. Glisser : déplacer la fenêtre. Clic : poser un repère (A, puis B) ; glisser un repère : le déplacer. Molette sur la barrette (écran) : la tourner.", [majuscule(capteurs(st).barrette),
+        el("span", "pl-cap-n", CAP.pied, TAC ? TRAD("{0}.{1} Glisser le profil : déplacer la fenêtre. Un appui : poser un repère (A, puis B) ; glisser un repère : le déplacer.", [majuscule(capteurs(st).barrette),
+          (st.capReels ? TRAD(" La barrette parfaite est bien plus longue (15 cm au lieu de 2,9 cm) : elle couvre beaucoup plus d'anneaux.") : "")])
+          : TRAD("{0}.{1} Molette sur le profil : zoomer autour du pointeur, qui donne la position. Glisser : déplacer la fenêtre. Clic : poser un repère (A, puis B) ; glisser un repère : le déplacer. Molette sur la barrette (écran) : la tourner.", [majuscule(capteurs(st).barrette),
           (st.capReels ? TRAD(" La barrette parfaite est bien plus longue (15 cm au lieu de 2,9 cm) : elle couvre beaucoup plus d'anneaux.") : "")]));
       }
       var bx = K.bouton(CAP.pied, TRAD("Exporter (CSV)"), function () {
@@ -3477,7 +3564,8 @@
     // Barrette, fibre : calcul rapide pendant les gestes (au plus toutes les 120 ms), puis un calcul fin au repos.
     function suivreCapteur() {
       var c = st.capteur;
-      if (!c || vue(st) !== "ecran" || !CAP.panneau.ouvert()) return;
+      // repliée en onglet, la fenêtre ne calcule plus : le geste qui libère le dessin libère aussi le processeur
+      if (!c || vue(st) !== "ecran" || !CAP.panneau.ouvert() || CAP.panneau.plie()) return;
       var now = maintenant();
       if (c.type === "photodiode") {
         suivrePhotodiode();
@@ -3523,7 +3611,8 @@
       var x = (st.oeilX || 0) * 1000, y = (st.oeilY || 0) * 1000, f = function (v) { return fmtNb(Math.abs(v), 1); }, t = [];
       if (Math.abs(x) >= 0.05) t.push(f(x) + " mm " + (x > 0 ? TRAD("à droite") : TRAD("à gauche")));
       if (Math.abs(y) >= 0.05) t.push(f(y) + " mm " + (y > 0 ? TRAD("vers le haut") : TRAD("vers le bas")));
-      return t.length ? TRAD("Œil décalé de {0} (double-clic : recentrer)", [t.join(", ")]) : "";
+      // Téléphone : pas de double-clic ; l'œil se ramène en le glissant (l'image n'a pas de menu).
+      return t.length ? TRAD("Œil décalé de {0}{1}", [t.join(", "), K.geste("recentrer")]) : "";
     }
     function poserOeil(x, y) {
       var d = Math.hypot(x, y);
@@ -3544,7 +3633,10 @@
       var dx = ev.clientX - P.cx, dy = ev.clientY - P.cy;
       if (!P.bouge && Math.hypot(dx, dy) < 3) return;
       P.bouge = true; P.cx = ev.clientX; P.cy = ev.clientY;
-      var k = ev.shiftKey ? ((ev.ctrlKey || ev.metaKey) ? 0.0008 : 0.008) : 0.04;                    // mm par pixel : l'image entière ≈ 18 mm (Maj : 3,5 mm)
+      // Le « Fin » du téléphone ne ralentit pas ce geste : l'œil parcourt déjà 18 mm sur la largeur de l'image, et
+      // divisé par cinq il ne se déplace plus (cf. `majReel` de la couche téléphone).
+      var fin = K.Mobile && K.Mobile.majReel ? K.Mobile.majReel(ev) : ev.shiftKey;
+      var k = fin ? ((ev.ctrlKey || ev.metaKey) ? 0.0008 : 0.008) : 0.04;                    // mm par pixel : l'image entière ≈ 18 mm (Maj : 3,5 mm)
       poserOeil((st.oeilX || 0) * 1000 + dx * k, (st.oeilY || 0) * 1000 - dy * k);
     });
     function lacherOeil() { OE.prise = null; }
@@ -3585,12 +3677,23 @@
         : TRAD("<b>Mesurer</b> — sur l'écran seulement (vue « {0} » avec l'écran posé)", [(st.det === "oeil" ? TRAD("Œil") : TRAD("Écran"))]));
       K.deroulant(bMes, function () {
         var c = st.capteur;
-        return [["barrette", TRAD("Barrette CCD"), TRAD("profil d'éclairement le long de la barrette")],
-          ["photodiode", "Photodiode", TRAD("éclairement en fonction du déplacement du chariot")],
-          ["fibre", TRAD("Fibre (spectromètre)"), TRAD("spectre de la lumière en ce point")]].map(function (q) {
+        return CAPTEURS.map(function (q) {
           return { lab: q[1], coche: !!(c && c.type === q[0]), a3: "<b>" + q[1] + "</b> — " + q[2], act: function () { poserCapteur(q[0]); } };
         }).concat([{ sep: true }, { lab: TRAD("Retirer le capteur"), dis: !c, act: function () { st.capteur = null; CAP.nouveau(); modifie("obs"); } }]);
       });
+      // Au doigt, le choix du capteur tient en TROIS BOUTONS dans la feuille Observation : le menu de la coque
+      // s'ouvrirait hors de la feuille qui défile (il la referme au premier doigt posé sur lui) et ne montrerait pas
+      // d'un coup d'œil quel capteur est posé — ici l'état est dans le bouton (enfoncé = posé sur l'écran).
+      if (PHONE) {
+        bMes.hidden = true;
+        var rc = el("span", "bc-recs pl-cap-choix", T), c0 = st.capteur;
+        CAPTEURS.forEach(function (q) {
+          var b = el("button", "", rc, q[1]); b.type = "button"; b.disabled = v !== "ecran";
+          b.setAttribute("aria-pressed", c0 && c0.type === q[0] ? "true" : "false");
+          b.setAttribute("data-a3", "<b>" + q[1] + "</b> — " + q[2]);
+          b.addEventListener("click", function () { poserCapteur(q[0]); });
+        });
+      }
       if (laserOeil()) el("span", "pl-alerte", Pd, TRAD("⚠ Laser : ne jamais regarder le faisceau, même à travers l'appareil. L'œil le concentre en un point de la rétine et la brûle, sans douleur et sans retour. Observer sur l'écran."));
       else if (v === "oeil") {
         var ma = modeAcc(st), sg = K.seg(Pd, [["infini", NOM_ACC.infini], ["miroirs", NOM_ACC.miroirs], ["main", NOM_ACC.main]], ma, function (m) {
@@ -3599,14 +3702,16 @@
         });
         sg.classList.add("pl-acc-mode");
         [["infini", TRAD("l'œil accommode à l'infini (ou sur son image par la lentille de sortie)")], ["miroirs", TRAD("l'œil accommode sur le plan des miroirs (ou sur son image par la lentille de sortie)")],
-          ["main", TRAD("l'accommodation se règle au curseur ou à la molette sur l'image")]].forEach(function (q, i) {
+          ["main", TEL ? TRAD("l'accommodation se règle au curseur de la feuille Observation")
+            : TAC ? TRAD("l'accommodation se règle au curseur") : TRAD("l'accommodation se règle au curseur ou à la molette sur l'image")]].forEach(function (q, i) {
           var b = sg.querySelectorAll("button")[i]; if (b) b.setAttribute("data-a3", "<b>" + NOM_ACC[q[0]] + "</b> — " + q[1]);
         });
         if (ma === "main") {
           el("span", "pl-acc-l", Pd, TRAD("près"));
           var s = el("input", "pl-acc", Pd); s.type = "range"; s.min = -ACC_MAX; s.max = 0; s.step = 0.01; s.value = -(st.acc || 0);
           s.setAttribute("aria-label", TRAD("Accommodation de l'œil, de 25 cm à l'infini"));
-          s.setAttribute("data-a3", TRAD("<b>Accommodation</b> de l'œil, de 25 cm à l'infini — glisser, ou molette dessus ou sur l'image (Maj : fin · Ctrl+Maj : ultrafin · Ctrl : gros)"));
+          s.setAttribute("data-a3", TAC ? TRAD("<b>Accommodation</b> de l'œil, de 25 cm à l'infini — glisser (bouton Fin : finement)")
+            : TRAD("<b>Accommodation</b> de l'œil, de 25 cm à l'infini — glisser, ou molette dessus ou sur l'image (Maj : fin · Ctrl+Maj : ultrafin · Ctrl : gros)"));
           s.addEventListener("input", function () { st.acc = -parseFloat(s.value); sale.optique = true; K.modifie(); });
           el("span", "pl-acc-l", Pd, TRAD("loin"));
         } else {
@@ -3614,7 +3719,11 @@
           if (!(hp.u > 0) || hp.acc > ACC_MAX) el("span", "pl-obs-n", Pd, hp.u > 0 ? TRAD("Trop près pour l'œil (moins de 25 cm) : image floue.") : TRAD("Le faisceau converge derrière l'œil : image floue."));
         }
         OE.info = el("span", "pl-obs-n pl-oeil-info", Pd, texteOeil());
-      } else if (v === "ecran") el("span", "pl-obs-n", Pd, st.capteur ? TRAD("Glisser le capteur à la souris{0}", [st.capteur.type === "barrette" ? TRAD(" ; molette sur la barrette : la tourner.") : "."]) : "");
+      } else if (v === "ecran") el("span", "pl-obs-n", Pd, st.capteur
+        ? (TEL ? TRAD("Un appui sur l'image pose le capteur là où l'on vise.")
+          : TAC ? TRAD("Glisser le capteur au doigt.")
+            : TRAD("Glisser le capteur à la souris{0}", [st.capteur.type === "barrette" ? TRAD(" ; molette sur la barrette : la tourner.") : "."]))
+        : "");
       else if (v === "iris") el("span", "pl-obs-n", Pd, TRAD("Au centre, le trou de l'iris ; autour, sur ses lames, la lumière renvoyée par les miroirs."));
       else el("span", "pl-obs-n", Pd, feuilleEntiere(st) ? TRAD("La feuille cache ce miroir : un seul faisceau revient vers la sortie.")
         : TRAD("La feuille cache une partie de ce miroir : derrière son bord, un seul faisceau revient vers la sortie."));
@@ -3655,7 +3764,7 @@
       }
       svg("rect", { x: xBord, y: 6, width: 3, height: 132, fill: "#6f7780" }, g);
       svg("rect", { x: 4, y: 4, width: 432, height: 128, rx: 10, fill: "none", stroke: "#3a414a", "stroke-width": 2 }, LP);
-      svg("text", { x: 8, y: 146, class: "pl-loupe-l" }, LP).textContent = TRAD("Loupe sur C₃ : manchon en mm et demi-mm, tambour de 50 divisions (un tour = 0,5 mm)");
+      svg("text", { x: 8, y: 146, class: "pl-loupe-l" }, LP).textContent = TRAD("Vernier sur C₃ : manchon en mm et demi-mm, tambour de 50 divisions (un tour = 0,5 mm)");
     }
     K.lectureVerif(K.lecture, {
       label: TRAD("Lecture de C₃ :"), unite: "mm", exemple: TRAD("ex. 7,385"), aideSaisie: TRAD("Taper une lecture en mm, par exemple 7,385."),
@@ -3683,6 +3792,20 @@
       ["visible", TRAD("sans"), TRAD("<b>Œil simulé : sans</b> — l'image est exposée pour être bien visible, quelle que soit la lumière reçue")]],
       function () { return reelle(st) ? "reelle" : "visible"; }, function (v) { st.luminosite = v; modifie("optique obs"); });
     el("span", "bc-pousse", L1);
+    // « Fichier ▾ » : le réglage affiché en .json (nom horodaté), ou un réglage rouvert — le même état que « Copier le
+    // réglage actuel » du panneau prof, relu par le même chemin (`PR.ouvrir`), donc sans le cahier de mesures : il
+    // reste celui de l'écran. L'ouverture vide la pile d'annulations, comme tout chargement de réglage.
+    // `PR` (le panneau prof) est construit plus bas dans le montage : ses deux fonctions ne sont appelées qu'au clic.
+    K.fichierEtat(L1, {
+      instrument: "michelson", nom: function () { return "michelson"; },
+      capturer: function () { return PR.etat(); }, lire: function (o) { return PR.ouvrir(o); },
+      a3: TRAD("<b>Fichier</b> — enregistrer le réglage affiché dans un fichier, ou rouvrir un réglage enregistré"),
+      enregistrer: TRAD("Enregistrer le réglage…"),
+      a3Enregistrer: TRAD("<b>Enregistrer le réglage</b> — miroirs, vis, lame d'air, source, sortie et vue, dans un fichier .json (le cahier de mesures a son propre export)"),
+      ouvrir: TRAD("Ouvrir un réglage…"),
+      a3Ouvrir: TRAD("<b>Ouvrir un réglage</b> — remplace le Michelson affiché par celui du fichier"),
+      ouvert: TRAD("<b>Réglage ouvert</b> — {0}"), refuse: TRAD("<b>Réglage non ouvert</b> — {0}")
+    });
     var CA = K.cahier({ fichier: "cahier-michelson.csv", lire: function () { return st.cahier; }, ecrire: function (L) { st.cahier = L; K.modifie(); } });
     var bProf = K.boutonsFin(L1, { cahier: CA, gestes: function () { return GESTES; },
       prof: { lab: TRAD("Prof"), f: function () { PR.panneau.basculer(); }, visible: K.estProf(), a3: TRAD("<b>Mode prof</b> — valeurs cachées, configurations types, projection, réglage à transmettre") } }).prof;
@@ -3692,7 +3815,7 @@
     D.addEventListener("mousemove", function (ev) { PT = K.ptSvg(ev); });
     var VIS_FINE = TRAD("glisser : la faire rouler (Maj : dix fois plus fin · Ctrl+Maj : cent fois) · molette : 1/40 de tour par cran (Maj 1/400 · Ctrl+Maj 1/4000 · Ctrl 1/4)");
     var TXT_VIS = {
-      C3: TRAD("<b>C₃</b>, vis micrométrique du chariot de M₂ — glisser : la faire rouler (lancée, elle tourne plus vite ; tout doucement, moins vite que la main · Maj : dix fois plus fin · Ctrl+Maj : cent fois) · molette : une division (10 µm) par cran, Maj 1 µm, Ctrl+Maj 0,1 µm, Ctrl 0,1 mm · lecture : loupe sous l'image"),
+      C3: TRAD("<b>C₃</b>, vis micrométrique du chariot de M₂ — glisser : la faire rouler (lancée, elle tourne plus vite ; tout doucement, moins vite que la main · Maj : dix fois plus fin · Ctrl+Maj : cent fois) · molette : une division (10 µm) par cran, Maj 1 µm, Ctrl+Maj 0,1 µm, Ctrl 0,1 mm · lecture : vernier sous l'image"),
       C1: TRAD("<b>C₁</b>, vis d'inclinaison de M₂, grossière — glisser : la faire rouler (lancée, elle tourne plus vite) · molette : 1/40 de tour par cran (Ctrl : un tour, pour amener vite les taches l'une sur l'autre) · on affine avec A₁, A₂"),
       A1: TRAD("<b>A₁</b>, vis d'inclinaison de M₁, fine — {0}", [VIS_FINE]),
       B1: TRAD("<b>B₁</b>, vis de la compensatrice : l'oriente — {0}", [VIS_FINE]),
@@ -3703,7 +3826,8 @@
     // banc déplace, l'autre règle la pastille.
     function texteEl(id) {
       var nm = K.esc(nomEl(id)), b = bancDe(id), R2 = reglage(id);
-      if (id === "comp") return TRAD("<b>Compensatrice</b> — clic : la choisir (au bandeau, « Régler la compensatrice ») · B₁ l'oriente, B₂ règle son excentricité");
+      if (id === "comp") return TAC ? TRAD("<b>Compensatrice</b> — clic : la choisir · appui long : le menu, « Régler la compensatrice » · B₁ l'oriente, B₂ règle son excentricité")
+        : TRAD("<b>Compensatrice</b> — clic : la choisir (au bandeau, « Régler la compensatrice ») · clic droit : le menu, « Régler la compensatrice » · B₁ l'oriente, B₂ règle son excentricité");
       if (id === "feuille") return TRAD("<b>Feuille</b> sur {0} — elle cache ce miroir · clic : la choisir (bandeau : sur M₁ · sur M₂, Retirer) · glisser le long du miroir : n'en couvrir qu'une partie · tirer loin du miroir, {1} : la retirer · sa vue : pastille « Feuille » au-dessus de l'image", [(st.feuille === "M1" ? "M₁" : "M₂"), k_(TRAD("Suppr"))]);
       if (id === "lamelle") return TRAD("<b>Lamelle</b> — glisser : son bord le long du miroir · clic : la choisir (bandeau : miroir, épaisseur au palmer, Retirer) · {0} : la retirer", [k_(TRAD("Suppr"))]);
       if (id === "filtre") return TRAD("<b>{0}</b> devant la lampe, sur le porte-dépoli (toutes les lampes) — clic : le choisir, sa couleur au bandeau · clic droit : le remplacer · {1} : le retirer",
@@ -3747,8 +3871,12 @@
       if (t.closest(".pl-capteur-t") && c) return TRAD("<b>{0}</b> — glisser : la déplacer sur l'écran{1}", [{ barrette: TRAD("Barrette CCD"), photodiode: "Photodiode", fibre: TRAD("Fibre du spectromètre") }[c.type],
         (c.type === "barrette" ? TRAD(" · molette : la tourner, 5° par cran (Maj 1° · Ctrl+Maj 0,1° · Ctrl 15°)") : "")]);
       if (laserOeil()) return TRAD("<b>Laser</b> — ne jamais le regarder, même à travers l'appareil : observer sur l'écran");
-      if (v === "oeil") return TRAD("<b>Image à l'œil</b> — glisser : déplacer l'œil (Maj : fin · Ctrl+Maj : ultrafin) · molette (« À la main ») : accommoder, vers le haut = plus loin (Maj : fin · Ctrl+Maj : ultrafin · Ctrl : gros) · double-clic : œil recentré · {0} : déplacer l'œil", [k_("← → ↑ ↓")]);
-      if (v === "ecran") return TRAD("<b>Image sur l'écran</b> — {0}Mesurer ▾ : y poser une barrette, une photodiode, la fibre d'un spectromètre", [(c ? TRAD("glisser le capteur : le déplacer · ") : "")]);
+      if (v === "oeil") return PHONE
+        ? TRAD("<b>Image à l'œil</b> — glisser : déplacer l'œil · accommodation (« À la main ») et capteurs dans la feuille Observation")
+        : TRAD("<b>Image à l'œil</b> — glisser : déplacer l'œil (Maj : fin · Ctrl+Maj : ultrafin) · molette (« À la main ») : accommoder, vers le haut = plus loin (Maj : fin · Ctrl+Maj : ultrafin · Ctrl : gros) · double-clic : œil recentré · {0} : déplacer l'œil", [k_("← → ↑ ↓")]);
+      if (v === "ecran") return PHONE
+        ? TRAD("<b>Image sur l'écran</b> — {0}feuille Observation : y poser une barrette, une photodiode, la fibre d'un spectromètre · un appui sur l'image : placer le capteur", [(c ? TRAD("glisser le capteur : le déplacer · ") : "")])
+        : TRAD("<b>Image sur l'écran</b> — {0}Mesurer ▾ : y poser une barrette, une photodiode, la fibre d'un spectromètre", [(c ? TRAD("glisser le capteur : le déplacer · ") : "")]);
       if (v === "iris") return TRAD("<b>Face de l'iris</b>, côté appareil — au centre, le trou ; autour, sur ses lames, la lumière renvoyée par les miroirs");
       return TRAD("<b>Feuille</b> — elle cache son miroir : un seul faisceau revient vers la sortie");
     }
@@ -3763,40 +3891,70 @@
     }
     K.gestes({ survol: survol, suivre: function (t) { return D.contains(t); }, defaut: function () {
       if (st.sel && present(st.sel)) return texteEl(st.sel);
+      // Au doigt, ni survol, ni clavier, ni Ctrl+Z : la ligne dit l'appui, l'appui long (le menu de l'élément) et le
+      // bouton ↺ du bandeau. Dès qu'il y a une souris, elle reste la ligne de l'ordinateur.
+      if (TAC) return TRAD("<b>Michelson</b> — rien de choisi : appui sur un élément d'un banc pour le régler, appui long : son menu · {0} : tous les gestes · ↺, dans le bandeau : annuler", [k_("?")]);
       return TRAD("<b>Michelson</b> — rien de choisi : cliquer un élément d'un banc pour le régler ({0} : l'un après l'autre){1} · survoler un organe : ses gestes · {2} : tous les gestes et raccourcis · {3} : annuler",
         [k_("Tab"), (oeilActif() ? TRAD(" · {0} : déplacer l'œil", [k_("← → ↑ ↓")]) : ""), k_("?"), k_(TRAD("Ctrl+Z"))]);
     } });
-    LP.setAttribute("data-a3", TRAD("<b>Loupe sur C₃</b> — manchon en mm et demi-mm, tambour de 50 divisions (un tour = 0,5 mm) : lire, taper la lecture, puis « Vérifier ma lecture »"));
-    K.lecture.setAttribute("data-a3", TRAD("<b>Lecture de C₃</b> — taper la lecture en mm (ex. 7,385), puis Entrée ou « Vérifier ma lecture » : jamais la valeur, seulement l'écart"));
+    LP.setAttribute("data-a3", TRAD("<b>Vernier sur C₃</b> — manchon en mm et demi-mm, tambour de 50 divisions (un tour = 0,5 mm) : lire, taper la lecture, puis « Vérifier ma lecture »"));
+    K.lecture.setAttribute("data-a3", TAC ? TRAD("<b>Lecture de C₃</b> — taper la lecture en mm (ex. 7,385), puis « Vérifier ma lecture » : jamais la valeur, seulement l'écart")
+      : TRAD("<b>Lecture de C₃</b> — taper la lecture en mm (ex. 7,385), puis Entrée ou « Vérifier ma lecture » : jamais la valeur, seulement l'écart"));
     // Panneau « ? » (bouton et touche), rangé par zone : les mêmes textes que la ligne des gestes.
+    // Panneau « ? » : mêmes textes que la ligne des gestes, par zone. Au doigt, ni molette, ni clavier, ni
+    // clic droit : les lignes qui n'ont pas d'équivalent tactile quittent le panneau sur téléphone, le
+    // réglage fin s'y dit avec le bouton Fin (le Maj du téléphone) et le menu par un appui long. Le
+    // bandeau du Michelson et les capteurs n'existant pas sur téléphone, leurs lignes s'en vont aussi.
     var GESTES = {
-      [TRAD("Appareil")]: [[TRAD("vis : glisser"), TRAD("la faire rouler (Maj : dix fois plus fin · Ctrl+Maj : cent fois) ; C₁, C₂ grossières, sans Maj (lancées, elles tournent plus vite), A₁, A₂ fines")],
-        [TRAD("vis : molette"), TRAD("1/40 de tour par cran (Maj 1/400 · Ctrl+Maj 1/4000 · Ctrl 1/4) (C₁, C₂ : Ctrl = un tour) ; C₃ et tout le chariot : une division (10 µm), Maj 1 µm, Ctrl+Maj 0,1 µm, Ctrl 0,1 mm")],
-        [TRAD("lamelle"), TRAD("glisser : son bord le long du miroir")], [TRAD("clic sur la compensatrice"), TRAD("la choisir ; au bandeau, « Régler la compensatrice » : mise parallèle à la séparatrice, l'étape 1 sautée")],
-        [TRAD("clic droit sur M₁, M₂"), TRAD("poser ou retirer la feuille, la lamelle")], [TRAD("clic ailleurs sur l'appareil, sur une vis"), TRAD("plus rien de choisi")]],
-      [TRAD("Bancs")]: [[TRAD("clic"), TRAD("choisir l'élément (cavalier doré, bandeau sous les bancs) ; sur le fond : plus rien de choisi")],
-        [TRAD("glisser un élément"), TRAD("le long de son banc (la lampe emporte dépoli et iris ; Maj : dix fois plus fin) ; lâché hors du banc, il reste au bout du banc")],
-        [TRAD("molette sur un élément"), TRAD("1 mm par cran (Maj 0,1 mm · Ctrl+Maj 0,01 mm · Ctrl 1 cm), dans le sens de l'écran : entrée, vers le haut = vers l'appareil ; sortie, vers le haut = vers la droite")],
-        [TRAD("pastille"), TRAD("molette ou glisser vertical : son réglage (iris : diamètre ; lanterne : tirage du condenseur ; lentilles, écran : position ; œil : accommodation ; Maj : fin · Ctrl : gros) ; clic : choisir l'élément")],
-        [TRAD("bandeau"), TRAD("◂ ▸ : déplacer ; clic sur la position : la taper, en cm ; lampe, détecteur : en changer ; Retirer")],
-        [TRAD("clic droit"), TRAD("sur un élément : Remplacer par, Position…, Retirer ; sur un banc : Poser ici")],
-        [TRAD("Faisceau"), TRAD("la lumière à l'échelle des bancs")]],
-      [TRAD("Étagère")]: [[TRAD("carte : clic"), TRAD("poser ou retirer l'élément (un seul de chaque ; carte surlignée : posé) ; une source remplace la source, l'écran et l'œil se remplacent ; feuille, lamelle : posées sur M₂ (au bandeau : sur M₁ · sur M₂)")],
+      [TRAD("Appareil")]: [[TRAD("vis : glisser"), TAC ? TRAD("la faire rouler (Fin : dix fois plus fin) ; C₁, C₂ grossières (lancées, elles tournent plus vite), A₁, A₂ fines")
+          : TRAD("la faire rouler (Maj : dix fois plus fin · Ctrl+Maj : cent fois) ; C₁, C₂ grossières, sans Maj (lancées, elles tournent plus vite), A₁, A₂ fines")]]
+        .concat(TAC ? [] : [[TRAD("vis : molette"), TRAD("1/40 de tour par cran (Maj 1/400 · Ctrl+Maj 1/4000 · Ctrl 1/4) (C₁, C₂ : Ctrl = un tour) ; C₃ et tout le chariot : une division (10 µm), Maj 1 µm, Ctrl+Maj 0,1 µm, Ctrl 0,1 mm")]])
+        .concat([[TRAD("lamelle"), TRAD("glisser : son bord le long du miroir")],
+          [TAC ? TRAD("appui long sur la compensatrice") : TRAD("clic sur la compensatrice"), TAC ? TRAD("le menu, « Régler la compensatrice » : mise parallèle à la séparatrice, l'étape 1 sautée")
+            : TRAD("la choisir ; « Régler la compensatrice » au bandeau ou au clic droit : mise parallèle à la séparatrice, l'étape 1 sautée")],
+          [TRAD("{0} sur M₁, M₂", [K.geste("menu")]), TRAD("poser ou retirer la feuille, la lamelle")],
+          [TRAD("clic ailleurs sur l'appareil, sur une vis"), TRAD("plus rien de choisi")]]),
+      [TRAD("Bancs")]: [[TRAD("clic"), PHONE ? TRAD("choisir l'élément (cavalier doré) ; sur le fond : plus rien de choisi") : TRAD("choisir l'élément (cavalier doré, bandeau sous les bancs) ; sur le fond : plus rien de choisi")],
+        [TRAD("glisser un élément"), TRAD("le long de son banc (la lampe emporte dépoli et iris ; {0} : dix fois plus fin) ; lâché hors du banc, il reste au bout du banc", [K.geste("precis")])]]
+        .concat(TAC ? [] : [[TRAD("molette sur un élément"), TRAD("1 mm par cran (Maj 0,1 mm · Ctrl+Maj 0,01 mm · Ctrl 1 cm), dans le sens de l'écran : entrée, vers le haut = vers l'appareil ; sortie, vers le haut = vers la droite")]])
+        .concat([[TRAD("pastille"), TRAD("{0} : son réglage (iris : diamètre ; lanterne : tirage du condenseur ; lentilles, écran : position ; œil : accommodation ; {1}) ; clic : choisir l'élément", [K.geste("pastille"), K.geste("precis-pastille")])]])
+        .concat(PHONE ? [] : [[TRAD("bandeau"), TRAD("◂ ▸ : déplacer ; clic sur la position : la taper, en cm ; lampe, détecteur : en changer ; Retirer")]])
+        .concat([[K.geste("menu"), TRAD("sur un élément : Remplacer par, Position…, Retirer ; sur un banc : Poser ici")],
+          [TRAD("Faisceau"), TRAD("la lumière à l'échelle des bancs")]]),
+      [TRAD("Étagère")]: [[TRAD("carte : clic"), TAC ? TRAD("poser ou retirer l'élément (un seul de chaque ; carte surlignée : posé) ; une source remplace la source, l'écran et l'œil se remplacent ; feuille, lamelle : posées sur M₂ (appui long sur un miroir : sur M₁ · sur M₂)")
+          : TRAD("poser ou retirer l'élément (un seul de chaque ; carte surlignée : posé) ; une source remplace la source, l'écran et l'œil se remplacent ; feuille, lamelle : posées sur M₂ (au bandeau : sur M₁ · sur M₂)")],
         [TRAD("carte : glisser"), TRAD("sur son banc : la poser où on la lâche (une source sur le banc d'entrée : remplace la lampe) ; feuille, lamelle : sur un miroir ; ailleurs : rien")],
-        [TRAD("onglets"), TRAD("Sources · Entrée · Sortie · Accessoires")], [TRAD("clic droit sur une lentille"), TRAD("Remplacer par l'autre lentille du banc (même position)")],
-        [TRAD("carte Filtre"), TRAD("devant la lampe, sur le porte-dépoli : un seul à la fois, pour toutes les lampes ; sa couleur (rouge, vert, bleu, interférentiel) au bandeau ou par clic droit")]],
-      [TRAD("Image")]: [[TRAD("vues"), TRAD("pastilles au-dessus de l'image : le détecteur, la face de l'iris, la feuille")], [TRAD("à l'œil : glisser"), TRAD("déplacer l'œil (Maj : fin · Ctrl+Maj : ultrafin)")],
-        [TRAD("à l'œil : sous l'image"), TRAD("« À l'infini » ou « Sur les miroirs » : l'œil accommode seul sur ce plan ; « À la main » : curseur")],
-        [TRAD("à l'œil : molette"), TRAD("« À la main » seulement : accommoder, vers le haut = plus loin (Maj : fin · Ctrl+Maj : ultrafin · Ctrl : gros)")], [TRAD("à l'œil : double-clic"), TRAD("œil recentré")],
-        [TRAD("Mesurer ▾"), TRAD("sur l'écran : barrette, photodiode, fibre ; glisser le capteur : le déplacer ; molette sur la barrette : la tourner ; × de la fenêtre Capteur : retirer le capteur")],
-        [TRAD("graphe du capteur"), TRAD("molette : resserrer ou élargir la fenêtre ; « Capteur réel » : barrette de 2,9 cm, spectromètre de 1,5 nm (le parfait est plus long, et sépare le doublet du sodium)")], [TRAD("loupe de C₃"), TRAD("lire le manchon et le tambour, taper la lecture, « Vérifier ma lecture »")],
-        [TRAD("étapes"), TRAD("clic : les indices visent cette étape ; un second clic : choix automatique")], [TRAD("Un indice"), TRAD("ce qu'il faut regarder, et pourquoi ; un second clic : l'organe et le sens du geste ; jamais de valeur")]],
-      [TRAD("Clavier")]: [[TRAD("↑ ↓ (entrée)"), TRAD("déplacer l'élément choisi (↑ = vers l'appareil) ; ← → : son réglage (→ = comme la molette vers le haut)")],
-        [TRAD("← → (sortie)"), TRAD("déplacer l'élément choisi (→ = loin de l'appareil) ; ↑ ↓ : son réglage")],
-        [TRAD("flèches, rien de choisi"), TRAD("à l'œil : déplacer l'œil (Maj : fin), même pendant la molette sur A₁, A₂")],
-        [TRAD("Tab, Maj+Tab"), TRAD("l'élément suivant, précédent, dans l'ordre de la lumière")], [TRAD("Suppr"), TRAD("retirer l'élément choisi (ni la lampe, ni le détecteur)")],
-        ["F", TRAD("aide « Faisceau »")], ["?", TRAD("ce panneau")], [TRAD("Échap"), TRAD("fermer ce panneau ou un menu, puis plus rien de choisi")], [TRAD("Ctrl+Z, Ctrl+Maj+Z"), TRAD("annuler, rétablir (un glisser ou un tour de molette d'un coup ; le cahier n'est jamais annulé)")]]
+        [TRAD("onglets"), TRAD("Sources · Entrée · Sortie · Accessoires")], [TRAD("{0} sur une lentille", [K.geste("menu")]), TRAD("Remplacer par l'autre lentille du banc (même position)")],
+        [TRAD("carte Filtre"), TAC ? TRAD("devant la lampe, sur le porte-dépoli : un seul à la fois, pour toutes les lampes ; sa couleur (rouge, vert, bleu, interférentiel) par appui long")
+          : TRAD("devant la lampe, sur le porte-dépoli : un seul à la fois, pour toutes les lampes ; sa couleur (rouge, vert, bleu, interférentiel) au bandeau ou par clic droit")]],
+      [TRAD("Image")]: [[TRAD("vues"), TRAD("pastilles au-dessus de l'image : le détecteur, la face de l'iris, la feuille")],
+        [TRAD("à l'œil : glisser"), TRAD("déplacer l'œil{0}", [K.geste("oeil-fin")])],
+        // une seule phrase, des deux côtés : la branche souris disait « … : curseur », sans article (faute de frappe)
+        [PHONE ? TRAD("à l'œil : dans la feuille Observation") : TRAD("à l'œil : sous l'image"),
+          TRAD("« À l'infini » ou « Sur les miroirs » : l'œil accommode seul sur ce plan ; « À la main » : le curseur")]]
+        .concat(TAC ? [] : [[TRAD("à l'œil : molette"), TRAD("« À la main » seulement : accommoder, vers le haut = plus loin (Maj : fin · Ctrl+Maj : ultrafin · Ctrl : gros)")],
+          [TRAD("à l'œil : double-clic"), TRAD("œil recentré")]])
+        .concat([[TRAD("vernier de C₃"), TRAD("lire le manchon et le tambour, taper la lecture, « Vérifier ma lecture »")]])
+        // capteurs et courbes de capteur : au téléphone, trois boutons dans la feuille Observation et le tap sur
+        // l'image (cf. dessinerObs) ; à la souris, le menu « Mesurer ▾ » et la molette sur le graphe ; sur une
+        // tablette, le menu (disposition d'ordinateur) mais le doigt, qui n'a ni molette ni tap-pour-poser
+        .concat(PHONE ? [[TRAD("Barrette CCD · Photodiode · Fibre (spectromètre)"), TRAD("feuille Observation : poser le capteur sur l'écran")],
+          [TRAD("appui sur l'image"), TRAD("placer le capteur là où l'on vise ; le glisser : le déplacer")],
+          [TRAD("fenêtre Capteur"), TRAD("« ▾ » de sa barre de titre : la replier en onglet · sa barre : la déplacer · × : fermer, ce qui retire le capteur")]]
+          : TAC ? [[TRAD("Mesurer ▾"), TRAD("sur l'écran : barrette, photodiode, fibre ; glisser le capteur : le déplacer ; × de la fenêtre Capteur : retirer le capteur")],
+            [TRAD("graphe du capteur"), TRAD("« Capteur réel » : barrette de 2,9 cm, spectromètre de 1,5 nm (le parfait est plus long, et sépare le doublet du sodium)")]]
+          : [[TRAD("Mesurer ▾"), TRAD("sur l'écran : barrette, photodiode, fibre ; glisser le capteur : le déplacer ; molette sur la barrette : la tourner ; × de la fenêtre Capteur : retirer le capteur")],
+            [TRAD("graphe du capteur"), TRAD("molette : resserrer ou élargir la fenêtre ; « Capteur réel » : barrette de 2,9 cm, spectromètre de 1,5 nm (le parfait est plus long, et sépare le doublet du sodium)")]])
+        // la rangée des étapes et l'indice restent affichés au doigt (remontés au-dessus de la barre)
+        .concat([[TRAD("étapes"), TRAD("clic : les indices visent cette étape ; un second clic : choix automatique")],
+          [TRAD("Un indice"), TRAD("ce qu'il faut regarder, et pourquoi ; un second clic : l'organe et le sens du geste ; jamais de valeur")]])
     };
+    // Le clavier n'existe pas au doigt : sa zone entière quitte le panneau sur tout appareil tactile.
+    if (!TAC) GESTES[TRAD("Clavier")] = [[TRAD("↑ ↓ (entrée)"), TRAD("déplacer l'élément choisi (↑ = vers l'appareil) ; ← → : son réglage (→ = comme la molette vers le haut)")],
+      [TRAD("← → (sortie)"), TRAD("déplacer l'élément choisi (→ = loin de l'appareil) ; ↑ ↓ : son réglage")],
+      [TRAD("flèches, rien de choisi"), TRAD("à l'œil : déplacer l'œil (Maj : fin), même pendant la molette sur A₁, A₂")],
+      [TRAD("Tab, Maj+Tab"), TRAD("l'élément suivant, précédent, dans l'ordre de la lumière")], [TRAD("Suppr"), TRAD("retirer l'élément choisi (ni la lampe, ni le détecteur)")],
+      ["F", TRAD("aide « Faisceau »")], ["?", TRAD("ce panneau")], [TRAD("Échap"), TRAD("fermer ce panneau ou un menu, puis plus rien de choisi")], [TRAD("Ctrl+Z, Ctrl+Maj+Z"), TRAD("annuler, rétablir (un glisser ou un tour de molette d'un coup ; le cahier n'est jamais annulé)")]];
     // Touches F (faisceau) et ? (panneau), où qu'en soit le focus, sauf dans un champ.
     function toucheBandeau(ev) {
       var t = ev.target;
@@ -3977,23 +4135,32 @@
         if (!msg) msg = el("span", "pl-prof-msg", rg); msg.textContent = t;
         clearTimeout(tMsg); tMsg = setTimeout(function () { msg.textContent = ""; }, 2000);
       }
-      function texteEtat() {
+      // L'état complet sans le cahier de mesures (il a son propre export CSV) : `c3Vu` (la position animée du
+      // chariot) est de l'affichage, il ne s'écrit pas. C'est cet état que reçoit un fichier .json de réglage.
+      function etatTexte() {
         var o = {}; Object.keys(st).forEach(function (k) { if (k !== "cahier") o[k] = st[k]; });
-        o.c3Vu = c3Vu;
-        return "michelson-etat " + JSON.stringify(o);
+        return o;
       }
+      function texteEtat() { var o = etatTexte(); o.c3Vu = c3Vu; return "michelson-etat " + JSON.stringify(o); }
+      // Relit un réglage (texte du panneau prof, ou état d'un fichier .json) ; null si chargé, sinon la raison du
+      // refus — l'appareil n'a alors pas bougé. Un état d'une version antérieure (clés en moins) est complété par les
+      // valeurs de départ de SA graine, puis par `completer` : le même chemin que la relecture du `localStorage`.
       function chargerTexte(txt) {
-        var t = String(txt || "").trim().replace(/^michelson-etat\s*/, ""), o = null;
-        try { o = JSON.parse(t); } catch (e) {}
-        if (!o || o.v !== 1 || !o.cache || !o.ent || !o.sor) return false;
-        delete o.c3Vu; o.cahier = st.cahier; st = o; completer();
+        var o = null;
+        if (typeof txt === "string") { try { o = JSON.parse(txt.trim().replace(/^michelson-etat\s*/, "")); } catch (e) {} }
+        else o = txt;
+        if (!o || typeof o !== "object") return TRAD("fichier illisible");
+        if (o.v !== 1 || !o.cache || !o.ent || !o.sor) return TRAD("ce fichier n'est pas un réglage du Michelson");
+        var base = etatDepart(o.graine != null ? o.graine : st.graine, true), k;
+        for (k in base) if (o[k] === undefined) o[k] = base[k];
+        delete o.c3Vu; delete o.instrument; o.cahier = st.cahier; st = o; completer();
         c3Vu = st.C3; c0Prec = null; aideIndice = null; montrerAide(); bInd.innerHTML = TRAD("Un indice"); lecteur.effacer();
-        Object.keys(V).forEach(function (k) { V[k].dessiner(); });
+        Object.keys(V).forEach(function (k2) { V[k2].dessiner(); });
         dessinerGraine(); majEtapes(); rafraichir(); K.sauverMaintenant(); analyser(); PR.maj();
         if (K.oublierAnnulations) K.oublierAnnulations();
-        return true;
+        return null;
       }
-      PR.texteEtat = texteEtat; PR.charger = chargerTexte;
+      PR.etat = etatTexte; PR.texteEtat = texteEtat; PR.charger = function (t) { return !chargerTexte(t); }; PR.ouvrir = chargerTexte;
       K.bouton(rg, TRAD("Copier le réglage actuel"), function () {
         var txt = texteEtat();
         var ok = function () { dire(TRAD("copié dans le presse-papier")); }, ko = function () { montrerZone(txt); dire(TRAD("Ctrl+C pour copier")); };
@@ -4001,7 +4168,7 @@
       }, "pl-btn-p");
       K.bouton(rg, TRAD("Coller un réglage…"), function () { montrerZone(null); dire(""); }, "pl-btn-p");
       K.bouton(rg, TRAD("Charger"), function () {
-        if (!chargerTexte(zone ? zone.value : "")) { dire(TRAD("réglage illisible")); return; }
+        if (chargerTexte(zone ? zone.value : "")) { dire(TRAD("réglage illisible")); return; }
         zone.hidden = true; dire(TRAD("réglage chargé"));
       }, "pl-btn-p");
       function f(v, n) { return fmtNb(v, n); }
