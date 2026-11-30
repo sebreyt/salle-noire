@@ -1689,7 +1689,7 @@
     }
     if (c === "coherence" || c === "doublet" || c === "rayons" || c === "defilement" || c === "rolecomp") {
       if (c === "coherence" && st.lampe === "hgcb") return { cle: "h-pression", t1: TRAD("Repasser la lampe au mercure en haute pression : basse pression, la raie est si fine que les anneaux gardent leur contraste sur toute la course de C₃, le brouillage ne vient jamais."),
-        t2: TRAD("Lampe choisie (bandeau des réglages) : Pression, haute.") };
+        t2: TAC ? TRAD("Appui long sur la lampe : Pression ▸ haute.") : TRAD("Lampe choisie (bandeau des réglages) : Pression, haute.") };
       if (c === "coherence" && !hgVert(st) && st.lampe !== "na") return { cle: "h-lampe", t1: TRAD("Observer les anneaux avec la lampe au mercure et le filtre interférentiel devant elle : une seule raie, assez fine pour des anneaux loin du contact, assez large pour qu'ils finissent par se brouiller."),
         t2: TRAD("Étagère, onglet Sources : la carte Mercure ; onglet Entrée : la carte Filtre, puis « Interférentiel » au bandeau du filtre.") };
       if ((c === "doublet" || c === "rayons" || c === "rolecomp" || (c === "defilement" && !hgVert(st)) || L.type !== "spectrale") && st.lampe !== "na") return { cle: "n-lampe", t1: TRAD("Observer les anneaux avec la lampe au sodium."), t2: SODIUM };
@@ -2465,8 +2465,11 @@
       var mir = t.closest("[data-mir]"), bc = t.closest("[data-banc]"), it = [];
       if (id && id !== "comp") {
         choisir(id);
-        if (id === "lampe") it.push({ lab: TRAD("Remplacer par"), sub: ORDRE_LAMPES.filter(function (k) { return k !== st.lampe; }).map(function (k) {
+        if (id === "lampe") it.push({ lab: TRAD("Remplacer par"), sub: ORDRE_LAMPES.filter(function (k) { return k !== baseLampe(st.lampe); }).map(function (k) {
           return { lab: LAMPES[k].court.replace(" (blanche)", ""), act: function () { changerLampe(k); } }; }) });
+        // pression de la lampe au mercure : le seul accès sur téléphone, où le bandeau de la lampe n'existe pas
+        if (id === "lampe" && baseLampe(st.lampe) === "hgc") it.push({ lab: TRAD("Pression") + " ▸", sub: [["haute", TRAD("haute")], ["basse", TRAD("basse")]].map(function (q) {
+          return { lab: q[1], coche: (st.pression === "basse" ? "basse" : "haute") === q[0], act: function () { st.pression = q[0]; changerLampe("hgc"); } }; }) });
         // poser ou retirer ce qui se visse sur la lampe : dépoli et iris (lampes), objectif (laser) ; coché = posé
         if (id === "lampe") (lampe(st).type === "point" ? [["lc", TRAD("Objectif de microscope"), st.lc !== false]]
           : [["depoli", TRAD("Dépoli"), !!st.depoli], ["iris", TRAD("Iris"), st.iris != null]]).forEach(function (q) {
@@ -2700,7 +2703,7 @@
         var L = LAMPES[k], nm = L.court.replace(" (blanche)", ""), posee = baseLampe(st.lampe) === k;
         return carte("L" + k, nm, { med: MED_LAMPE[k] }, posee, "<b>" + K.esc(L.nom.charAt(0).toUpperCase() + L.nom.slice(1)) + "</b> — " +
           (posee ? TRAD("la lampe posée") : TRAD("clic : remplace la lampe, même position · glisser sur le banc d'entrée : idem")) +
-          (k === "hgc" ? TRAD(" · haute ou basse pression dans l'ampoule : bandeau de la lampe") : ""));
+          (k === "hgc" ? (TAC ? TRAD(" · haute ou basse pression dans l'ampoule : appui long sur la lampe") : TRAD(" · haute ou basse pression dans l'ampoule : bandeau de la lampe, ou clic droit")) : ""));
       });
       if (T.nom === "Entrée") {
         var E = ["depoli", "iris"].map(function (k) {
