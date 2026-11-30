@@ -2358,7 +2358,16 @@
     var NIVX = mem && mem.niveaux && typeof mem.niveaux === "object" ? mem.niveaux : {};
     function niveauDe(b) { return PROFILS[NIVX[b]] ? NIVX[b] : K.estProf() ? 3 : niveauDepart(K.meta); }
     var NIV = niveauDe(st.bac);
-    function P() { return PROFILS[NIV]; }
+    // Le profil du niveau, tel que l'interface l'applique. Sur téléphone, le décentrage n'est jamais offert : c'est
+    // le profil lui-même qui se lit sans lui, si bien que `neutre` remet les pièces sur l'axe et que tout ce qui
+    // s'en sert (vue de face, vis de hauteur, menu « Recentrer ») disparaît avec la même condition.
+    var PROFIL_PHONE = {};
+    function P() {
+      var p = PROFILS[NIV], q, k;
+      if (!PHONE || !p.decentrable) return p;
+      if (!(q = PROFIL_PHONE[NIV])) { q = PROFIL_PHONE[NIV] = {}; for (k in p) q[k] = p[k]; q.decentrable = false; }
+      return q;
+    }
     function optq() { return P().optique || st.optique; }
     function lumq() { return P().luminosite || (st.lumiere === "visible" || st.lumiere === "reelle" ? st.lumiere : P().lumDefaut || "reelle"); }   // niveau 1 : `lumDefaut` (« avec ») tant qu'on n'a pas choisi
     // Ce que le profil retire de l'état lui-même : les mesures posées sur l'écran (barrette, photodiode, fibre).
@@ -2372,6 +2381,9 @@
     function axe() { return st.vue === "dessus" ? 0 : 1; }
     // Décalage de la pièce le long de l'axe dessiné, tel que le calcul le voit (neutralisé sous le niveau 3 : `neutre`).
     function dec(e) { var q = neutre(e, P()); return (axe() ? q.y : q.x) || 0; }
+    // Décentrer (niveau 3) : déplacer la pièce dans son plan, en hauteur ET sur le côté. Jamais au doigt — le geste
+    // consistait à glisser la pièce dans la petite vue de face du niveau 3, sous le doigt qui la cache (cf. `P()`) ;
+    // le décalage LATÉRAL de la platine, lui, reste : c'est une vis du cavalier, présente à tous les niveaux.
     function decentrable(e) { return P().decentrable && e.type !== "oeil"; }
     // Choisit le point 2D (hx, hy) d'où part le pinceau, ramené dans la lettre s'il en est une.
     function fixerPoint(hx, hy) {
@@ -2440,6 +2452,32 @@
     // Le dessin dans une scène positionnée : boutons de zoom et vue de face de la pièce choisie par-dessus (HTML).
     var SC = el("div", "bc-scene"); D.parentNode.insertBefore(SC, D); SC.appendChild(D);
     var ZB = el("div", "bc-zoom", SC), FACE = el("div", "bc-face", SC); FACE.hidden = true;
+    // La vue de face se glisse par son en-tête : posée à droite, elle recouvre justement la pièce qu'elle montre quand
+    // on zoome dessus — et sur un téléphone, la moitié du banc. Le glisser part de l'en-tête (la figure, elle, sert au
+    // décentrage), jamais d'un bouton ; la vue reste dans le dessin, et la position tient jusqu'au rechargement.
+    (function () {
+      var G = null;
+      FACE.addEventListener("pointerdown", function (ev) {
+        if (ev.button || !ev.target || !ev.target.closest) return;
+        if (!ev.target.closest(".bc-face-t") || ev.target.closest("button")) return;
+        var r = FACE.getBoundingClientRect(), z = SC.getBoundingClientRect();
+        G = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, l: r.left - z.left, t: r.top - z.top };
+        FACE.style.left = G.l + "px"; FACE.style.top = G.t + "px"; FACE.style.right = "auto";
+        K.racine.classList.add("pl-glisse");
+        if (ev.cancelable) ev.preventDefault();
+      });
+      function bouge(ev) {
+        if (!G || ev.pointerId !== G.id) return;
+        var z = SC.getBoundingClientRect(), w = FACE.offsetWidth, h = FACE.offsetHeight;
+        FACE.style.left = clamp(G.l + ev.clientX - G.x, 0, Math.max(0, z.width - w)) + "px";
+        FACE.style.top = clamp(G.t + ev.clientY - G.y, 0, Math.max(0, z.height - h)) + "px";
+        if (ev.cancelable) ev.preventDefault();
+      }
+      function lache(ev) { if (G && ev.pointerId === G.id) { G = null; K.racine.classList.remove("pl-glisse"); } }
+      root.addEventListener("pointermove", bouge, true);
+      root.addEventListener("pointerup", lache, true);
+      root.addEventListener("pointercancel", lache, true);
+    })();
     // Échelles : en vue d'ensemble, le banc entier en largeur ; en hauteur, ±118 mm autour de l'axe (l'écran de 20 cm
     // tient), d'où une dilatation des hauteurs (dite en clair en haut à gauche). Zoom (boutons seulement,
     // jamais la molette) : cam.k fois plus large autour de cam.zc ; la dilatation retombe à 1 (échelle vraie) quand
@@ -3209,7 +3247,7 @@
         var mob = estSel(e.id) ? libres() : [];
         geste = { type: "el", el: e.id, ids: mob.map(function (q) { return q.id; }), z0: mob.map(function (q) { return q.z; }), ref: e.z, dz: e.z - Z(p.x), zp: Z(p.x), zv: Z(p.x),
           x0: ev.clientX, y0: ev.clientY, bouge: false, hors: false, hClic: HdeY(p.y), reduire: deja && !mod && sels().length > 1 };
-      } else geste = { type: "fond", x0: ev.clientX, y0: ev.clientY, bouge: false, px0: p.x, zc: cam.zc, py0: p.y, hc: cam.hc || 0 };
+      } else geste = { type: "fond", x0: ev.clientX, y0: ev.clientY, bouge: false, px0: p.x, zc: cam.zc, py0: p.y, hc: cam.hc || 0, pres: cam.pres };
       K.racine.classList.add("pl-glisse");
     });
     function nomsSel(n, un) { return n > 1 ? TRAD("{0} pièces", [n]) : un; }
@@ -3258,7 +3296,10 @@
         modifie("seq"); majBandeau();
       } else if (geste.type === "fond") {          // zoomé : glisser le fond = se déplacer le long du banc
         if (cam.k <= 1 && !cam.dil) return;
-        cam.zc = clamp(geste.zc - (p.x - geste.px0) / sx, 0, LONGUEUR); cam.pres = false; cam.mont = false;
+        // « De près » reste « de près » pendant qu'on glisse : on promène la vue resserrée le long du banc, et le
+        // bouton reste allumé (il recentre quand on le presse, cf. `dePres`). Sortir du mode à la première image faisait
+        // croire que le glisser l'avait annulé.
+        cam.zc = clamp(geste.zc - (p.x - geste.px0) / sx, 0, LONGUEUR); cam.pres = !!geste.pres; cam.mont = false;
         if (cam.dil) cam.hc = clamp(geste.hc + (p.y - geste.py0) / sy, -150, 150);      // cadré en hauteur : aussi de haut en bas
         modifie("dessin");
       } else if (geste.type === "poigneeB") {

@@ -486,6 +486,10 @@ button.pl-et:hover { border-color:#8a939e; }
   box-shadow:0 6px 18px rgba(0,0,0,.5); overflow:hidden; }
 .bc-face[hidden] { display:none; }
 .bc-face-t { display:flex; align-items:center; gap:6px; padding:4px 6px 3px 9px; font-size:11.5px; color:#aeb7c2; border-bottom:1px solid #1f262e; }
+/* l'en-tête se glisse : la vue change de coin (elle recouvre la pièce qu'elle montre quand on zoome dessus) ; au
+   doigt, `touch-action` doit le dire, sinon le défilement de la page prend le geste et le navigateur l'annule */
+.bc-face-t { cursor:move; touch-action:none; }
+.bc-face-t button { cursor:pointer; }
 .bc-face-t b { color:#e3e8ee; font-weight:600; flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .bc-face-t button { font:inherit; background:none; border:0; color:#7f8996; cursor:pointer; padding:0 3px; font-size:14px; line-height:1; }
 .bc-face-t span { white-space:nowrap; }
@@ -544,17 +548,25 @@ button.pl-et:hover { border-color:#8a939e; }
 /* la rangée du bas (étapes, indice, gestes) n'a pas sa place sur un téléphone : elle prendrait le tiers de l'écran */
 .pl.pl-phone .pl-bas { display:none; }
 @media (orientation:portrait) {
-  .pl.pl-phone { grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(0,52fr) minmax(0,48fr);
-    grid-template-areas:"droite" "gauche"; }
-  .pl.pl-phone.pl-a-haut { grid-template-rows:auto minmax(0,52fr) minmax(0,48fr);
-    grid-template-areas:"haut" "droite" "gauche"; }
+  .pl.pl-phone { grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(0,52fr) auto minmax(0,48fr);
+    grid-template-areas:"droite" "bande" "gauche"; }
+  .pl.pl-phone.pl-a-haut { grid-template-rows:auto minmax(0,52fr) auto minmax(0,48fr);
+    grid-template-areas:"haut" "droite" "bande" "gauche"; }
 }
 @media (orientation:landscape) {
-  .pl.pl-phone { grid-template-columns:minmax(0,54fr) minmax(0,46fr); grid-template-rows:minmax(0,1fr);
-    grid-template-areas:"gauche droite"; }
-  .pl.pl-phone.pl-a-haut { grid-template-rows:auto minmax(0,1fr);
-    grid-template-areas:"haut haut" "gauche droite"; }
+  .pl.pl-phone { grid-template-columns:minmax(0,54fr) minmax(0,46fr); grid-template-rows:minmax(0,1fr) auto;
+    grid-template-areas:"gauche droite" "bande bande"; }
+  .pl.pl-phone.pl-a-haut { grid-template-rows:auto minmax(0,1fr) auto;
+    grid-template-areas:"haut haut" "gauche droite" "bande bande"; }
 }
+/* LA LIGNE DE L'ÉLÉMENT CHOISI : rangée de la grille entre les deux zones (portrait), ou bande sous les deux
+   (paysage). Elle prend sa hauteur seulement quand la pièce a des réglages (la coque pose `pl-bandeau-vide`) : au
+   repos, `display:none` et la rangée `auto` vaut 0 — le banc garde toute la place. */
+.pl.pl-phone .pl-mob-bande { grid-area:bande; position:relative; z-index:7; display:flex; align-items:center;
+  padding:0 8px; background:#0b0e12; border-top:1px solid #1b1f25; border-bottom:1px solid #1b1f25;
+  min-height:40px; max-height:40px; overflow-x:auto; overflow-y:hidden; scrollbar-width:none; touch-action:pan-x; }
+.pl.pl-phone .pl-mob-bande::-webkit-scrollbar { display:none; }
+.pl.pl-phone.pl-bandeau-vide .pl-mob-bande { display:none; }
 /* la zone d'observation : le carré prend le plus grand côté que le CSS lui laisse, la loupe reste petite */
 .pl.pl-phone .pl-droite { width:auto; padding:4px 6px; gap:4px; overflow:hidden; min-height:0; }
 .pl.pl-phone .pl-obs { flex:1 1 auto; min-height:0; display:flex; align-items:center; justify-content:center; }
@@ -607,32 +619,46 @@ button.pl-et:hover { border-color:#8a939e; }
 /* Annuler : un glyphe d'annulation franc (↺), un peu plus gros que le texte de la barre */
 .pl-mob-b.pl-mob-b-annuler { font-size:17px; line-height:1; padding:0 6px; min-width:34px; }
 .pl-mob-vide { flex:1; }
-/* la rangée d'éléments (étagère flottante) : une feuille au bas de la zone de l'appareil, ouverte par « Éléments » */
-.pl.pl-phone .bc-etagere-flot { position:absolute; left:0; right:0; top:auto; bottom:0; width:auto; max-width:100%;
-  max-height:72%; display:none; z-index:8; overflow:auto; border-radius:10px 10px 0 0;
-  background:#0d1014; box-shadow:0 0 0 1px #333a44, 0 -8px 22px rgba(0,0,0,.6); }
-.pl.pl-phone .bc-etagere-flot .bc-cartes { height:auto; }   /* la feuille prend la hauteur de ses cartes */
-.pl.pl-phone.pl-mob-elements .bc-etagere-flot { display:block; }
-/* en feuille, l'étagère s'empile : la rangée d'onglets au-dessus, les cartes dessous (en ligne elles passaient sous
-   les cartes, qui les masquaient) */
-.pl.pl-phone .bc-etagere-flot .bc-rangee { display:flex; }
-/* Dans la feuille des pièces, la rangée des tiroirs passe à la ligne : les menus (matériel, montages, nouveau banc)
-   tiennent la première, les onglets du matériel la seconde. Sans cela, `flex` écrasait les onglets à une largeur
-   nulle et ils sortaient de l'écran, inatteignables (mesuré : x = 391 à 760 pour une feuille de 390). */
-.pl.pl-phone .pl-boite .bc-rangee { flex-wrap:wrap; row-gap:4px; }
-.pl.pl-phone .pl-boite .bc-rangee-g { flex-wrap:wrap; row-gap:4px; border-right:0; padding-right:0; }
-.pl.pl-phone .pl-boite .bc-onglets { flex:1 1 100%; min-width:0; overflow-x:auto; }
-.pl.pl-phone .pl-boite .bc-onglets::-webkit-scrollbar { display:none; }
-.pl.pl-phone .bc-etagere-flot .bc-cartes { min-height:0; }
-/* les deux feuilles du bandeau du haut (Réglages, Aides) : la même mécanique que la rangée des pièces, par-dessus le
-   bas de l'image — le bandeau du haut, lui, ne coûte plus un pixel de hauteur d'image */
+/* ===== Les feuilles : une seule règle de placement, pour les trois paillasses =====
+   Ce qui CHOISIT — les pièces (Éléments), les aides — s'ouvre par-dessus l'ÉCRAN : la feuille est posée dans la zone
+   d'observation, on choisit, elle se referme. Ce qui RÈGLE — les réglages de la paillasse et de la pièce choisie, la
+   feuille Observation, l'indice — s'ouvre par-dessus le BANC et laisse l'écran entier visible : c'est en regardant
+   l'image qu'on tourne un curseur. La ZONE est décidée en JavaScript (`SUR_APPAREIL`, _app-paillasse-mobile.js) ;
+   ici, seul l'habillage : les deux zones sont en `position:relative`, la feuille se colle à leur bas. */
 .pl.pl-phone .pl-mob-feuille { position:absolute; left:0; right:0; top:auto; bottom:0; z-index:8; display:none;
-  max-height:76%; overflow:auto; padding:4px 8px 8px; background:#0d1014; border-radius:12px 12px 0 0;
+  max-height:100%; overflow:auto; padding:0 8px 8px; background:#0d1014; border-radius:12px 12px 0 0;
   box-shadow:0 0 0 1px #333a44, 0 -8px 22px rgba(0,0,0,.6); }
 .pl.pl-phone.pl-mob-reglages .pl-mob-f-reglages,
 .pl.pl-phone.pl-mob-aides .pl-mob-f-aides,
+.pl.pl-phone.pl-mob-elements .pl-mob-f-elements,
 .pl.pl-phone.pl-mob-observation .pl-mob-f-observation,
 .pl.pl-phone.pl-mob-indice .pl-mob-f-indice { display:block; }
+/* le titre reste en haut quand la feuille défile, et sa croix la referme (la barre du bas le fait aussi) */
+.pl-mob-f-titre { position:sticky; top:0; z-index:2; display:flex; align-items:center; gap:8px;
+  margin:0 -8px 6px; padding:5px 4px 5px 10px; background:#0d1014; border-bottom:1px solid #1b2027;
+  font-size:10.5px; letter-spacing:.06em; text-transform:uppercase; color:#8b939f; }
+.pl-mob-f-titre > span { flex:1; min-width:0; }
+.pl-mob-f-x { font:inherit; font-size:18px; line-height:1; color:#8f99a5; background:none; border:0;
+  min-width:38px; min-height:32px; margin:-4px 0; cursor:pointer; }
+.pl-mob-f-x:active, .pl-mob-f-x:hover { color:#e3e8ee; }
+/* Dans la feuille Éléments, la boîte du banc et la rangée du Michelson et du goniomètre reprennent le flux : c'est la
+   feuille qui porte le fond, le cadre et le défilement, et rien de l'un ni de l'autre n'est réécrit. */
+.pl.pl-phone .pl-mob-f-elements .pl-boite,
+.pl.pl-phone .pl-mob-f-elements .bc-etagere,
+.pl.pl-phone .pl-mob-f-elements .bc-etagere-flot { position:static; left:auto; right:auto; top:auto; bottom:auto;
+  width:auto; max-width:none; max-height:none; margin:0; padding:0; border:0; border-radius:0; background:none;
+  box-shadow:none; overflow:visible; display:block; }
+/* en feuille, l'étagère s'empile : la rangée d'onglets au-dessus, les cartes dessous (en ligne elles passaient sous
+   les cartes, qui les masquaient) ; et les cartes donnent la hauteur de la feuille */
+.pl.pl-phone .pl-mob-f-elements .bc-rangee { display:flex; }
+.pl.pl-phone .pl-mob-f-elements .bc-cartes { height:auto; min-height:0; }
+/* Dans la feuille des pièces, la rangée des tiroirs passe à la ligne : les menus (matériel, montages, nouveau banc)
+   tiennent la première, les onglets du matériel la seconde. Sans cela, `flex` écrasait les onglets à une largeur
+   nulle et ils sortaient de l'écran, inatteignables (mesuré : x = 391 à 760 pour une feuille de 390). */
+.pl.pl-phone .pl-mob-f-elements .bc-rangee { flex-wrap:wrap; row-gap:4px; }
+.pl.pl-phone .pl-mob-f-elements .bc-rangee-g { flex-wrap:wrap; row-gap:4px; border-right:0; padding-right:0; }
+.pl.pl-phone .pl-mob-f-elements .bc-onglets { flex:1 1 100%; min-width:0; overflow-x:auto; }
+.pl.pl-phone .pl-mob-f-elements .bc-onglets::-webkit-scrollbar { display:none; }
 /* L'observation, elle, se règle et se LIT : sa feuille est posée sur la zone de l'APPAREIL — en portrait la moitié
    basse de l'écran (donc toute la largeur : le vernier en profite), en paysage la colonne de gauche (l'image reste
    entière à droite). Elle porte en tête la loupe puis la ligne de lecture, dépliées sur toute sa largeur. */
@@ -690,14 +716,14 @@ button.pl-et:hover { border-color:#8a939e; }
 .pl.pl-phone .pl-mob-feuille .bc-aide { border-color:#262d36; padding:3px 9px; }
 /* la barre de caméra du banc, dans sa feuille : elle reprend le flux, et passe à la ligne comme le reste */
 .pl.pl-phone .pl-mob-feuille .bc-zoom { position:static; left:auto; top:auto; flex-wrap:wrap; gap:6px; }
-/* Le banc range ses pièces dans sa boîte, en flux sous le dessin : sur téléphone elle prendrait les deux tiers de la
-   zone. La couche téléphone la passe dans la zone d'observation, où elle s'ouvre en feuille PAR-DESSUS le bas de
-   l'image : elle ne prend que la hauteur de son contenu (l'étagère et le bandeau), le banc reste visible au-dessus
-   pendant qu'on choisit une pièce. */
-.pl.pl-phone.pl-banc .pl-boite { position:absolute; left:0; right:0; top:auto; bottom:0; max-height:76%; overflow:auto;
-  display:none; z-index:8; margin:0; border-radius:12px 12px 0 0; background:#0d1014;
-  box-shadow:0 0 0 1px #333a44, 0 -8px 22px rgba(0,0,0,.6); }
-.pl.pl-phone.pl-banc.pl-mob-elements .pl-boite { display:block; }
+/* Le banc range ses pièces dans sa boîte, en flux sous le dessin. Sur téléphone la boîte entre toute crue dans la
+   feuille Éléments (elle en prend le fond, le cadre et le défilement, cf. plus haut) ; son BANDEAU, lui, n'est pas un
+   choix de pièce mais les réglages de celle qui est choisie : il vit sur la ligne `bande`, entre l'écran et le banc. */
+.pl.pl-phone .pl-mob-bande .bc-bandeau { display:flex; height:auto; min-height:0; flex:none; flex-wrap:nowrap;
+  gap:6px 10px; padding:0; background:none; border:0; }
+.pl.pl-phone .pl-mob-bande .bc-bandeau > * { flex:none; white-space:nowrap; }
+/* une cible de doigt pour les ▲ ▼ de la position et les boutons de la ligne, sans faire grandir la ligne */
+.pl.pl-phone .pl-mob-bande .bc-bandeau button { min-height:30px; }
 /* la boîte de réglages de l'appareil : une feuille au bas de la zone, montrée sur demande (instruments sans rangée d'étagère) */
 .pl.pl-phone:not(.pl-banc) .pl-boite { position:absolute; left:6px; right:6px; bottom:4px; max-width:none; max-height:46%;
   overflow:auto; display:none; z-index:7; }
