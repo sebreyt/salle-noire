@@ -762,6 +762,11 @@ button.pl-et:hover { border-color:#8a939e; }
 /* 32 × 26 px : un glyphe discret, mais une cible de doigt (la barre de titre reste fine : la fenêtre est basse) */
 /* feuilles et panneaux : le défilement vertical au doigt (leur contenu dépasse souvent la hauteur qu'on leur laisse) */
 .pl.pl-phone .pl-mob-feuille, .pl.pl-phone .pl-pan, .pl.pl-phone .pl-boite { touch-action:pan-y; }
+/* fenêtres du coin bas droit (mode prof…) : au-dessus de la barre du bas et de la ligne des étapes, jamais dessous
+   (`--pl-bas-h` mesure la rangée du bas de l'ordinateur, absente ici) */
+.pl.pl-phone .pl-pan.pl-pan-bas-droite { left:8px; right:8px; max-width:none;
+  bottom:calc(var(--pl-mob-bar, 38px) + var(--pl-mob-etapes, 0px) + env(safe-area-inset-bottom) + 6px);
+  max-height:calc(100% - var(--pl-mob-bar, 38px) - var(--pl-mob-etapes, 0px) - env(safe-area-inset-bottom) - 16px); }
 .pl-pan-plier { font:inherit; font-size:14px; line-height:1; background:none; border:0; color:#8f99a5; cursor:pointer;
   padding:0 4px; min-width:32px; min-height:26px; }
 .pl-pan-plier:hover { color:#e0e4e8; }
