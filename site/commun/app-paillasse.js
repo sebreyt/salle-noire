@@ -618,7 +618,8 @@ function nomInstrumentFichier(id) {
     //       affiché, en tours), tourner(dtours), pasMolette: [normal, Maj, Ctrl+Maj?] en tours (absent : Maj ÷ 10 ; Ctrl : normal × 10),
     //       accel (gain maximal d'un glisser rapide : la vis tourne plus vite que le doigt, comme une vis qu'on lance ;
     //       absent = 1) et gainMin (gain d'un glisser très lent, < 1 : la vis tourne MOINS que le doigt ; absent = 1).
-    //       Loi de vitesse : gain = gainMin + (1 − gainMin)·v², plafonné à accel, avec v = (px/ms)/0,6 — prise directe
+    //       Loi de vitesse, v = (px/ms)/0,6 : gain = gainMin + (1 − gainMin)·v² sous la prise directe, 1 + 0,7·(v² − 1)
+    //       plafonné à accel au-dessus (accel seul accélère donc aussi) — prise directe
     //       (gain 1) à 0,6 px/ms, la vitesse d'une main posée. Sans accel ni gainMin : gain 1 à toute vitesse. Une vis
     //       lente (gainMin < 1) avance par pas plus fins que le pixel : c'est un régime de plus, indépendant de Maj.
     //       fin: false (Maj sans effet : vis grossière, on affine avec une autre ; Ctrl, très gros : un tour par cran, reste actif à la molette),
@@ -710,8 +711,11 @@ function nomInstrumentFichier(id) {
         // loi de vitesse (accel / gainMin) : à 0,6 px/ms la vis est en prise directe sur le doigt ; plus lente, elle
         // tourne moins (gainMin < 1 : on descend sous le pixel) ; plus vive, elle s'emballe (jusqu'à accel).
         if ((o.accel || o.gainMin) && dt > 0) {
+          // Deux branches : sous la prise directe, de gainMin à 1 ; au-dessus, 1 + 0,7·(v² − 1) jusqu'à accel, même
+          // courbe pour toutes les vis (C₃ : identique à l'ancienne formule 0,3 + 0,7·v²). L'ancienne formule unique,
+          // gainMin + (1 − gainMin)·v², s'annulait sans gainMin : C₁ et C₂ (accel 25, sans gainMin) n'accéléraient pas.
           var v = Math.abs(d) / dt / 0.6, g0 = o.gainMin || 1;                 // v en px/ms
-          gain = Math.min(o.accel || 1, g0 + (1 - g0) * v * v);
+          gain = v <= 1 ? g0 + (1 - g0) * v * v : Math.min(o.accel || 1, 1 + 0.7 * (v * v - 1));
         }
         prise = { x: ev.clientX, y: ev.clientY, t: ev.timeStamp, id: prise.id };
         var fin = o.fin === false || !ev.shiftKey ? 1 : (ev.ctrlKey || ev.metaKey) ? 0.01 : 0.1;      // Maj ÷ 10, Ctrl+Maj ÷ 100
