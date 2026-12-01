@@ -1264,17 +1264,26 @@
     if (vise && (estManip(vise) || ETAPES.some(function (x) { return x.id === vise; }))) return vise;
     for (var i = 0; i < ETAPES.length; i++) {
       var id = ETAPES[i].id;
-      if (!faits[id] || (R && R.ok && !R.ok[id])) return id;   // non cochée, ou cochée mais que l'appareil ne tient plus
+      if (!faits[id] || (R && R.ok && !tient(R, id))) return id;   // non cochée, ou cochée mais que l'appareil ne tient plus
     }
     return null;                                  // Michelson réglé : les indices attendent une manipulation ouverte
   }
+  // Un réglage TIENT quand son critère est rempli maintenant ; le parallélisme fin et le contact supposent en plus le
+  // parallélisme grossier (toutes les manipulations se font miroirs presque parallèles : le grossier perdu, ils ne
+  // valent plus rien, même si l'épaisseur n'a pas bougé).
+  function tient(R, id) { return !!R.ok[id] && (id === "comp" || id === "grossier" || !!R.ok.grossier); }
+  // Étapes acquises (cochées ou étoilées) que l'appareil ne tient plus : la rangée les GRISE en gardant leur marque.
+  function etapesPerdues(faits, R) {
+    var p = {}; if (!R || !R.ok) return p;
+    ETAPES.forEach(function (d) { if (atteinte(faits[d.id]) && !tient(R, d.id)) p[d.id] = true; });
+    return p;
+  }
   // Cochage des étapes après une analyse (seule règle, appelée par `analyser()` de l'interface et par les scripts
-  // d'audit, qui la recopiaient) : atteintes cochées, soignées étoilées, dans n'importe quel ordre ; jamais décochées,
-  // sauf compensatrice et parallélisme grossier perdus — le parallélisme fin et le contact restent acquis (on incline
-  // exprès un miroir pour le coin d'air, la lumière blanche), d'où le `R` de `cible()`. Rend les noms nouveaux.
+  // d'audit, qui la recopiaient) : atteintes cochées, soignées étoilées, dans n'importe quel ordre ; jamais décochées.
+  // Une étape acquise que l'appareil ne tient plus (on incline exprès un miroir pour le coin d'air, on chariote, on
+  // perd le grossier) garde sa marque, grisée (`etapesPerdues`), et `cible()` y revient par `R`. Rend les noms nouveaux.
   function cocherEtapes(etapes, R) {
     var neuf = [], soin = [], vus = [];
-    ["comp", "grossier"].forEach(function (id) { if (!R.ok[id] && etapes[id]) delete etapes[id]; });
     ETAPES.forEach(function (d) {
       var f = etapes[d.id];
       if (R.top[d.id] && f !== "soignee") { etapes[d.id] = "soignee"; soin.push(d.nom); }
@@ -1646,7 +1655,7 @@
     // images de M₁, face de l'iris affichée : on n'y voit pas l'image fantôme
     if (vue(st) === "iris" && /^(cs|c-)/.test(I.cle || "")) I = { cle: I.cle, t1: I.t1 + TRAD(" Ne pas regarder la face de l'iris pour cela : on n'y voit pas l'image de la compensatrice ; observer à l'œil."), t2: I.t2 };
     if (!vise && I.cle !== "fini" && I.cle !== "fini-noir") {
-      var aS = ETAPES.filter(function (x) { return faits[x.id] === true && R.ok[x.id] && !R.top[x.id]; })[0];
+      var aS = ETAPES.filter(function (x) { return faits[x.id] === true && tient(R, x.id) && !R.top[x.id]; })[0];
       if (aS && aS.id !== cible(faits, vise, R)) I = { cle: I.cle, t1: I.t1 + TRAD(" (« {0} » peut encore être soigné : cliquer sa puce, en bas.)", [aS.nom]), t2: I.t2 };
     }
     return I;
@@ -1674,6 +1683,15 @@
       ? { cle: "fini-noir", t1: TRAD("Le Michelson est réglé, mais le champ est noir : c'est l'éclairage ou le détecteur qu'il faut revoir, pas l'appareil."),
         t2: TRAD("Vérifier la lampe (étagère, onglet Sources : un clic sur sa carte), l'iris et le dépoli, puis le détecteur (écran dans le faisceau, ou œil).") }
       : { cle: "fini", t1: TRAD("Le Michelson est réglé : lame d'air au contact optique. Ouvrir une manipulation (bouton « Manipulations », en bas) : les indices aident alors sur elle."), t2: "" };
+    // fin ou contact visés (puce grisée) alors que le grossier ne tient plus : leur critère peut être rempli (le contact
+    // ne lit que e), mais ils ne valent rien sans lui (`tient`) — l'indice du grossier, avec la raison, plutôt que
+    // « soigné » sous une puce grise ou des franges de coin d'air promises à 0,8 mrad.
+    if ((c === "fin" || c === "contact") && R.ok && !R.ok.grossier) {
+      var Ig = indiceReglage(st, CO, R, "grossier", o), J = {};
+      for (var k in Ig) J[k] = Ig[k];
+      J.t1 = TRAD("« {0} » suppose le parallélisme grossier, qui est perdu : le reprendre d'abord.", [nomEtape(c)]) + " " + Ig.t1;
+      return J;
+    }
     if (!estManip(c)) return indiceReglage(st, CO, R, c, o);
     if (R.ok[c]) return { cle: c + "-ok", t1: TRAD("Manipulation « {0} » : le phénomène est dans le champ.", [nomEtape(c)]), t2: "" };
     if (c === "laser") return indiceLaserLoin(st, R);
@@ -1846,7 +1864,7 @@
     deltaCentre: deltaCentre, transfert: transfert, geometrie: geometrie, mesure: mesure, analyse: analyse, assezDeLumiere: assezDeLumiere,
     passeCapteur: passeCapteur, photodiode: photodiode, peignePD: peignePD, barrette: barrette, spectro: spectro, fenetreSpectro: fenetreSpectro,
     modeAcc: modeAcc, accommodation: accommodation, accPour: accPour, accommoder: accommoder,
-    L_BARRETTE: L_BARRETTE, CAPTEURS: CAPTEURS, capteurs: capteurs, ETAPES: ETAPES, indice: indice, cible: cible, cocherEtapes: cocherEtapes, atteinte: atteinte,
+    L_BARRETTE: L_BARRETTE, CAPTEURS: CAPTEURS, capteurs: capteurs, ETAPES: ETAPES, indice: indice, cible: cible, cocherEtapes: cocherEtapes, etapesPerdues: etapesPerdues, tient: tient, atteinte: atteinte,
     SEUILS: SEUILS, niveauReglage: niveauReglage, voie: voie, figureDe: figureDe, GESTES: GESTES,
     appliquerGeste: appliquerGeste, zSource: zSource, migrerEtapes: migrerEtapes
   };
@@ -4035,7 +4053,7 @@
       st.vise = st.vise === id ? null : id;
       aideIndice = null; montrerAide(); bInd.innerHTML = TRAD("Un indice");
       majEtapes(); K.modifie();
-    }), dernier = null;
+    }, { perdue: true }), dernier = null;
     // Manipulations (panneau de la coque, bouton au bout de la rangée) : la manipulation ouverte est celle que visent les
     // indices (st.vise) ; constats dans st.etapes ; situations à poser au mode prof.
     var MP = K.manipulations(MANIPS, { choisir: function (id) {
@@ -4046,7 +4064,7 @@
       intro: TRAD("Ce qu'un Michelson réglé permet de voir, dans l'ordre qu'on veut. Ouvrir une manipulation : « Un indice » aide alors sur elle. La case se coche quand on a vu le phénomène."),
       a3: TRAD("<b>Manipulations</b> — ce que montre un Michelson, un phénomène à la fois : ce qu'on observe, comment faire ; la case se coche quand on l'a vu") });
     function majEtapes() {
-      RE.maj(st.etapes, cible(st.etapes, st.vise, dernier), st.vise);
+      RE.maj(st.etapes, cible(st.etapes, st.vise, dernier), st.vise, etapesPerdues(st.etapes, dernier));
       var vus = {}; MANIPS.forEach(function (x) { vus[x.id] = atteinte(st.etapes[x.id]); });
       MP.maj(vus, st.vise);
     }
@@ -4125,7 +4143,7 @@
     function nouveau(graine) {
       var cah = st.cahier, lum = st.lumiere, cap = st.capteur, lu = st.luminosite, pu = st.pupille;
       st = etatDepart(graine, false); st.cahier = cah; st.lumiere = lum; st.capteur = cap; st.luminosite = lu; st.pupille = pu; completer();
-      c3Vu = st.C3; c0Prec = null; aideIndice = null; montrerAide(); bInd.innerHTML = TRAD("Un indice");
+      c3Vu = st.C3; c0Prec = null; aideIndice = null; suivi = { sym: null, n: 0 }; montrerAide(); bInd.innerHTML = TRAD("Un indice");   // autre appareil : les répétitions de symptôme repartent de zéro
       lecteur.effacer();
       Object.keys(V).forEach(function (k) { V[k].dessiner(); });
       dessinerGraine(); majEtapes();

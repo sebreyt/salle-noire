@@ -1391,7 +1391,8 @@ function nomInstrumentFichier(id) {
 
     // ----- rangée des étapes : defs = [{id, nom, titre, soin, app}] ; maj(faits {id: true | "soignee" | "sautee" | "dereglee" | "laser"},
     // cible, vise) ; choisir(id) au clic sur une puce (étape visée par les indices) -----
-    function etapes(defs, choisir) {
+    // o.perdue : l'instrument grise les étapes perdues (4e argument de maj) ; la légende le dit
+    function etapes(defs, choisir, o) {
       rangEt.innerHTML = "";
       var puces = {};
       defs.forEach(function (d, i) {
@@ -1407,13 +1408,16 @@ function nomInstrumentFichier(id) {
       // réglé » alors qu'il ne dit que « le critère est atteint » ; le soigné, lui, est en or.
       var lg = el("span", "pl-et-leg", rangEt);
       [["fait", "✓", "correct", TRAD("Vert : l'étape est atteinte, le critère du réglage est rempli.")],
-        ["soignee", "★", TRAD("soigné"), TRAD("Or : l'étape est atteinte et soignée, le réglage fin au-delà du critère.")]].forEach(function (l) {
+        ["soignee", "★", TRAD("soigné"), TRAD("Or : l'étape est atteinte et soignée, le réglage fin au-delà du critère.")]]
+        .concat(o && o.perdue ? [["perdue", "✓", TRAD("plus tenu"), TRAD("Gris : l'étape a été atteinte, mais l'appareil ne la tient plus en ce moment (miroir incliné, chariot déplacé, parallélisme grossier perdu).")]] : []).forEach(function (l) {
         var it = el("span", "pl-et-leg-i " + l[0], lg); it.title = l[3];
         el("span", "pl-et-m", it, l[1]); el("span", "", it).textContent = l[2];
       });
-      return { maj: function (faits, cible, vise) {
+      // perdues (facultatif, {id: true}) : étapes acquises que l'appareil ne tient plus — grisées, marque gardée
+      return { maj: function (faits, cible, vise, perdues) {
         defs.forEach(function (d) {
           var b = puces[d.id], f = faits[d.id];
+          b.classList.toggle("perdue", !!(perdues && perdues[d.id]));
           b.classList.toggle("fait", f === true || f === "soignee"); b.classList.toggle("soignee", f === "soignee");
           b.classList.toggle("sautee", f === "sautee"); b.classList.toggle("cible", d.id === cible); b.classList.toggle("vise", d.id === vise);
           b.classList.toggle("dereglee", f === "dereglee");   // goniomètre : atteinte, puis perdue (étapes lues en direct)

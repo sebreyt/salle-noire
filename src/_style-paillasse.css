@@ -92,6 +92,10 @@
 .pl-et.laser { color:#f2c4bd; border-color:#7a2a24; background:#241413; }
 .pl-et.laser .pl-et-m { background:#d2463a; border-color:#d2463a; color:#fff; }
 .pl-et.soignee .pl-et-m { background:#c9a23a; border-color:#c9a23a; color:#1b1608; }
+/* acquise, plus tenue maintenant (Michelson) : marque gardée, puce grisée */
+.pl .pl-et.perdue, .pl button.pl-et.perdue { color:#8a9098; background:#1a1d21; }
+.pl .pl-et.perdue:not(.cible) { border-color:#3a3f46; }
+.pl .pl-et.perdue .pl-et-m, .pl-et-leg-i.perdue .pl-et-m { background:#5d636b; border-color:#5d636b; color:#d5d9de; }
 .pl-et.vise { border-color:#6fa8dc; box-shadow:0 0 0 1px #6fa8dc inset; }
 button.pl-et { font:inherit; font-size:11px; background:none; cursor:pointer; }
 button.pl-et.fait { background:#13241a; }
