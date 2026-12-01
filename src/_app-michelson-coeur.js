@@ -1483,8 +1483,10 @@
   // d'animation : la page reste fluide. q = { apercu: {res, N, M}, fin: {res, N, M, passes} } par spectre.
   // demander(cfg, aff, {pose}) : `pose` = δ balayé depuis l'image précédente (flou de mouvement de l'aperçu).
   // Luminosité : aff.vision = {s (cd/m² par lux), omega (deg² par m² du détecteur), M, Fsalle,
-  // salle, scot, pup, affiche (false : seulement la pupille)} → niveau d'adaptation et pupille mesurés sur l'image
-  // elle-même (le champ affiché EST le champ entier : pas de zoom au Michelson), stats.vision (`adapterVision`) ;
+  // salle, scot, pup, affiche (false : seulement la pupille)} → niveau d'adaptation et pupille mesurés sur le CHAMP
+  // ENTIER (aff.Wg, demi-largeur du champ complet ; absent : aff.W, l'image affichée est alors le champ entier —
+  // cas de la vue à l'œil), jamais sur une fenêtre agrandie : le zoom de l'écran approche l'œil, il ne l'éclaire pas,
+  // stats.vision (`adapterVision`) ;
   // aff.auto : exposition sur le 99e centile des pixels éclairés (« toujours visible ») ; avec aff.visible = x0 (pied,
   // `parametresVisible`), par la chaîne de `vision` sans seuil (linéaire, genou, pied) au lieu de versRGB et aff.comp.
   // Mesure (relecture de l'image)
@@ -1495,14 +1497,28 @@
     if (!R) return null;
     var cfg = null, aff = null, sale = false, tChange = 0, etat = "repos", fin = 0, graine = (opts && opts.graine) || 1, t0Fin = 0, pose = 0;
     var stats = { apercuMs: 0, passeMs: 0, passes: 0, finMs: 0, objectif: 0, vision: null, expo: 0, y99: 0, adaptMs: 0, adaptLa: null };
-    var chrono = !!(opts && opts.chrono), adaptDue = false, cleAdapt = null, tMesure = -1e9;
+    var chrono = !!(opts && opts.chrono), adaptDue = false, cleAdapt = null, tMesure = -1e9, dernier = null;
     // Niveau d'adaptation affiché (cf. `suiviAdaptation`) : la cible mesurée reste `stats.vision`, `visA` est ce que
     // voit l'image ; `sceneAncre` = la scène où le niveau a été ancré pour la dernière fois.
     var SUIVI = suiviAdaptation(), visA = null, tLiss = 0, tRelax = 0, sceneAncre = null;
     function demander(c, a, x) { cfg = c; aff = a; pose = (x && x.pose) || 0; sale = true; tChange = performance.now(); }
-    function cle(a) { return a ? JSON.stringify([a.vision || null, !!a.auto, a.visible || 0, a.W, a.cx0 || 0, a.cy0 || 0]) : null; }
-    function adapter() {
-      var t0 = performance.now(), img = R.lire(), n = img.length / 3, h = 2 * aff.W / R.res, Y = new Float64Array(n), i;
+    // Fenêtre de la MESURE (champ entier), distincte de celle de l'image quand l'écran est agrandi. C'est elle qui
+    // entre dans la clé : changer de zoom ne remesure donc rien (ni exposition ni adaptation), alors que déplacer
+    // l'œil du banc, lui, change le champ observé et se remesure.
+    function fenetreMesure(a) { return a && a.Wg != null ? [a.Wg, 0, 0] : a ? [a.W, a.cx0 || 0, a.cy0 || 0] : null; }
+    function cle(a) { return a ? JSON.stringify([a.vision || null, !!a.auto, a.visible || 0].concat(fenetreMesure(a))) : null; }
+    // Mesure de la luminosité (niveau d'adaptation, exposition du « toujours visible ») : sur le champ ENTIER. À ×1
+    // l'image affichée EST le champ entier, la mesure se lit donc dans l'accumulateur, comme avant ; agrandie, la
+    // fenêtre n'en montre qu'une partie : une passe de plus, à la définition et aux réglages du niveau en cours mais
+    // sur le champ entier, donne EXACTEMENT les mêmes pixels qu'à ×1 — le zoom ne change donc ni l'exposition ni
+    // l'adaptation. Cette passe RÉÉCRIT l'accumulateur : l'appelant redessine l'image ensuite (`tick`, `reafficher`).
+    function adapter(r) {
+      var t0 = performance.now(), W = fenetreMesure(aff), plein = W[0] !== aff.W || !!W[1] || !!W[2], m = null, i;
+      if (plein) {
+        m = { res: r.res, W: W[0], cx0: W[1], cy0: W[2], K: r.K, N: r.N, M: r.M, graine: r.graine, pose: 0 };
+        R.dimensionner(m.res); R.raz(); unePasse(m, 0);
+      } else m = { res: R.res, W: aff.W };
+      var img = R.lire(), n = img.length / 3, h = 2 * m.W / m.res, Y = new Float64Array(n);
       for (i = 0; i < n; i++) Y[i] = Math.max(img[3 * i + 1], 0);
       if (aff.auto) {
         stats.y99 = centileEclaires(Y, 0.99);
@@ -1552,26 +1568,30 @@
       var now = performance.now();
       if (sale) {
         sale = false;
-        var r = rendu("apercu"); R.dimensionner(r.res); R.raz();
+        var r = dernier = rendu("apercu"), mes = !!(aff.vision || aff.auto), W = fenetreMesure(aff), plein = W[0] !== aff.W || !!W[1] || !!W[2];
+        // Pendant un geste, la cible du niveau d'adaptation AFFICHÉ est remesurée 5 fois par seconde au plus (l'aperçu
+        // est le champ entier : le fondu se voit donc pendant le geste) ; un changement parti du repos est mesuré tout
+        // de suite. En « toujours visible » (`auto` sans `vision` affichée) il n'y a rien à faire fondre : la mesure
+        // attend la fin du geste, sinon l'exposition renormalise à chaque pas et l'image clignote.
+        var vu = !!(aff.vision && aff.vision.affiche !== false);
+        var besoin = mes && (!(stats.vision || stats.expo) || cle(aff) !== cleAdapt || etat === "repos" || (vu && now - tMesure > 200));
+        // Écran agrandi : la mesure du champ entier RÉÉCRIT l'accumulateur, elle passe donc avant l'image ; à ×1
+        // (et à l'œil) l'image affichée est le champ entier, la mesure la suit, comme avant.
+        if (besoin && plein) adapter(r);
+        R.dimensionner(r.res); R.raz();
         stats.apercuMs = unePasse(r, 0); stats.passes = 0;
-        if (aff.vision || aff.auto) {
-          // Pendant un geste, la cible du niveau d'adaptation AFFICHÉ est remesurée 5 fois par seconde au plus (l'aperçu
-          // est le champ entier : le fondu se voit donc pendant le geste) ; un changement parti du repos est mesuré tout
-          // de suite. En « toujours visible » (`auto` sans `vision` affichée) il n'y a rien à faire fondre : la mesure
-          // attend la fin du geste, sinon l'exposition renormalise à chaque pas et l'image clignote.
-          var vu = !!(aff.vision && aff.vision.affiche !== false);
-          if (!(stats.vision || stats.expo) || cle(aff) !== cleAdapt || etat === "repos" || (vu && performance.now() - tMesure > 200)) adapter(); else adaptDue = true;
-        }
+        if (besoin && !plein) adapter(r);
+        else if (mes && !besoin) adaptDue = true;
         etat = "apercu"; R.afficher(aAfficher()); return true;
       }
       if (etat === "apercu" && now - tChange > 150) {
         etat = "fin"; fin = 0; t0Fin = now; stats.finMs = 0; stats.objectif = qualite().fin.passes;
       }
       if (etat === "fin") {
-        var rf = rendu("fin");
+        var rf = dernier = rendu("fin");
+        if (adaptDue) { adaptDue = false; adapter(rf); fin = 0; }   // champ entier mesuré : l'image fine repart de zéro
         if (fin === 0) { R.dimensionner(rf.res); R.raz(); }
         stats.passeMs = unePasse(rf, fin + 1); fin++; stats.passes = fin;
-        if (fin === 1 && adaptDue) adapter();
         R.afficher(aAfficher());
         if (fin >= qualite().fin.passes) { etat = "repos"; stats.finMs = performance.now() - t0Fin; }
         return true;
@@ -1583,7 +1603,17 @@
       }
       return false;
     }
-    function reafficher(a) { aff = a; if ((aff.vision || aff.auto) && cle(aff) !== cleAdapt && R.npasses) adapter(); R.afficher(aAfficher()); }
+    // Nouveaux réglages d'affichage sans nouvelle image : l'image n'est refaite que si la mesure du champ entier a
+    // réécrit l'accumulateur (écran agrandi), sinon elle est simplement repeinte.
+    function reafficher(a) {
+      aff = a;
+      if ((aff.vision || aff.auto) && cle(aff) !== cleAdapt && R.npasses && dernier) {
+        var W = fenetreMesure(aff), plein = W[0] !== aff.W || !!W[1] || !!W[2];
+        adapter(dernier);
+        if (plein) { R.dimensionner(dernier.res); R.raz(); unePasse(dernier, 0); }
+      }
+      R.afficher(aAfficher());
+    }
     return { demander: demander, tick: tick, reafficher: reafficher, stats: stats, rendu: R, get etat() { return etat; },
       // vrai tant que le niveau d'adaptation rejoint encore sa cible : l'appelant sait qu'une repeinte ne dit rien de
       // neuf du champ (ni histogramme, ni courbe à relire)

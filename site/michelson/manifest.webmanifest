@@ -1,0 +1,32 @@
+{
+  "name": "Interféromètre de Michelson",
+  "short_name": "Michelson",
+  "description": "Simulation de l'interféromètre de Michelson à régler comme en TP : compensatrice, franges, anneaux, contact optique, lumière blanche.",
+  "lang": "fr",
+  "start_url": "/michelson/",
+  "scope": "/michelson/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#08090b",
+  "theme_color": "#08090b",
+  "icons": [
+    {
+      "src": "/icone-michelson-192.png?v=492b37c231",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icone-michelson-512.png?v=15cf58440b",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icone-michelson-maskable-512.png?v=0b7537f161",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

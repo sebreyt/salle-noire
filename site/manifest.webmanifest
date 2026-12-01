@@ -1,0 +1,67 @@
+{
+  "name": "Salle noire",
+  "short_name": "Salle noire",
+  "description": "Simulations en ligne du banc d'optique, du Michelson et du goniomètre de TP de classe préparatoire, à régler soi-même dans le navigateur. Sans compte, rien à installer.",
+  "lang": "fr",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#08090b",
+  "theme_color": "#08090b",
+  "icons": [
+    {
+      "src": "/icone-192.png?v=3a37f9b6c8",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icone-512.png?v=8b595e4f30",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icone-maskable-512.png?v=2a44c3f8cd",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Interféromètre de Michelson",
+      "url": "/michelson/",
+      "icons": [
+        {
+          "src": "/icone-michelson-192.png?v=492b37c231",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Spectrogoniomètre",
+      "url": "/goniometre/",
+      "icons": [
+        {
+          "src": "/icone-goniometre-192.png?v=e1023a0643",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Banc d'optique",
+      "url": "/banc-optique/",
+      "icons": [
+        {
+          "src": "/icone-banc-192.png?v=5f380ae0bc",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
+  ]
+}

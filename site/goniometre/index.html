@@ -3,13 +3,17 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="index, follow">
 <title>Simulation du spectrogoniomètre</title>
 <link rel="canonical" href="https://optique.cpge-michelet.fr/goniometre/">
 <link rel="icon" href="../favicon.svg" type="image/svg+xml">
 <link rel="icon" href="../favicon-32.png" sizes="32x32" type="image/png">
-<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<link rel="manifest" href="/goniometre/manifest.webmanifest">
+<link rel="apple-touch-icon" href="../apple-touch-icon-goniometre.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Goniomètre">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#08090b">
 <meta name="description" content="Simulation du spectrogoniomètre à régler comme en TP : oculaire, autocollimation, collimateur, réseau, prisme, vernier.">
@@ -24,19 +28,23 @@
 <meta property="og:image:alt" content="Simulation du spectrogoniomètre">
 <meta name="twitter:card" content="summary_large_image">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Simulation du spectrogoniomètre","url":"https://optique.cpge-michelet.fr/goniometre/","description":"Simulation du spectrogoniomètre à régler comme en TP : oculaire, autocollimation, collimateur, réseau, prisme, vernier.","applicationCategory":"EducationalApplication","inLanguage":"fr","browserRequirements":"Requires JavaScript","offers":{"@type":"Offer","price":"0","priceCurrency":"EUR"}}</script>
-<link rel="stylesheet" href="../commun/paillasse.css?v=ad8ab44868">
+<link rel="stylesheet" href="../commun/paillasse.css?v=9f427e79ee">
 <style>
   *, *::before, *::after { box-sizing:border-box; }
   a { color:inherit; text-decoration:none; }
   svg { display:block; }
   @media (prefers-reduced-motion: reduce) { * { transition:none !important; } }
   html, body { margin:0; height:100%; background:#08090b; overflow:hidden; }
-  .op-barre { position:fixed; top:0; left:0; right:0; height:32px; z-index:10; display:flex; align-items:center; gap:14px;
-    padding:0 14px; background:#0c0f13; border-bottom:1px solid #1b1f25; font:13px/1 system-ui, sans-serif; color:#8a939f; }
+  /* viewport-fit=cover : installée, la page occupe tout l'écran, y compris sous l'encoche et
+     la barre d'état ; c'est ici que la barre se décale, et les marges sûres du bas sont
+     traitées par la feuille des paillasses (env(safe-area-inset-bottom)). */
+  .op-barre { position:fixed; top:0; left:0; right:0; height:calc(32px + env(safe-area-inset-top)); z-index:10;
+    display:flex; align-items:center; gap:14px; padding:env(safe-area-inset-top) 14px 0;
+    background:#0c0f13; border-bottom:1px solid #1b1f25; font:13px/1 system-ui, sans-serif; color:#8a939f; }
   .op-barre a { color:#c9cfd8; text-decoration:none; }
   .op-barre a:hover { color:#e0b84c; }
   .op-barre b { color:#eef1f5; font-weight:600; }
-  .op-app { position:fixed; top:33px; left:0; right:0; bottom:0; }
+  .op-app { position:fixed; top:calc(33px + env(safe-area-inset-top)); left:0; right:0; bottom:0; }
   .op-app .pl-licence { display:none; }
   .op-barre { white-space:nowrap; overflow:hidden; }
   .op-barre b { overflow:hidden; text-overflow:ellipsis; }
@@ -47,7 +55,7 @@
   .op-apropos summary { cursor:pointer; list-style:none; user-select:none; white-space:nowrap; color:#6e7783; font-size:12px; }
   .op-apropos summary::-webkit-details-marker { display:none; }
   .op-apropos[open] summary { color:#e0b84c; }
-  .op-apropos-panneau { position:fixed; top:33px; right:10px; width:360px; max-width:calc(100vw - 20px); z-index:9;
+  .op-apropos-panneau { position:fixed; top:calc(33px + env(safe-area-inset-top)); right:10px; width:360px; max-width:calc(100vw - 20px); z-index:9;
     background:#0c0f13; border:1px solid #1b1f25; border-radius:8px; padding:13px 16px 15px;
     font:13.5px/1.55 system-ui, sans-serif; color:#8a939f; text-align:left; white-space:normal; }
   .op-apropos-panneau a { color:#e0b84c; }
@@ -62,9 +70,9 @@
 <body class="est-prof" data-app="goniometre">
 <header class="op-barre"><a href="../">&larr; Accueil</a><b>Spectrogoniomètre</b><details class="op-apropos"><summary>&Agrave; propos de la simulation</summary><div class="op-apropos-panneau"><p>Simulation en ligne du spectrogoniomètre des travaux pratiques : réglage de l'oculaire, autocollimation du collimateur, prisme ou réseau, mesures au vernier au dixième de degré — avec les raies du sodium ou de l'arc au mercure. Les spectres sont calculés à chaque instant, pas pré-enregistrés.</p><p>Modèle et approximations : <a href="../modele/">modèle physique</a>. Gestes et raccourcis : <a href="../prise-en-main/">prise en main</a>.</p></div></details><a class="op-lic" href="https://github.com/sebreyt/salle-noire/blob/main/LICENSE">&copy; S. Reyt &middot; GPLv3</a></header>
 <section class="pane-exp paillasse-on app-signature op-app"><div class="atelier-scene"></div></section>
-<script src="../commun/app-michelson-coeur.js?v=732a0dad3c"></script>
-<script src="../commun/app-paillasse.js?v=24d14a6a1e"></script>
-<script src="../commun/app-paillasse-michelson.js?v=54c3d5f5a3"></script>
+<script src="../commun/app-michelson-coeur.js?v=6eda1ebdfe"></script>
+<script src="../commun/app-paillasse.js?v=e907ec9bb3"></script>
+<script src="../commun/app-paillasse-michelson.js?v=11b5036858"></script>
 <script src="../commun/app-goniometre-coeur.js?v=b4b10ea6dd"></script>
 <script src="../commun/app-paillasse-goniometre.js?v=51314a2cda"></script>
 <script src="../commun/app-banc-coeur.js?v=a3beb5bebb"></script>
@@ -78,6 +86,7 @@
   catch (e) { scene.textContent = "Erreur au chargement de l'instrument : " + (e.message || e); }
 })();
 </script>
+<script src="../commun/pwa.js?v=7ff072eab3"></script>
 <script src="../commun/compteur.js?v=0d325213a9"></script>
 <script src="../commun/retour.js?v=3b0bddb461"></script>
 </body>

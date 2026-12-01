@@ -9,8 +9,8 @@
  *    M2 en haut (−y), sortie à droite (+x). Positions sur les bancs en m depuis la séparatrice ; le moteur compte
  *    depuis le plan de M1 le long du trajet (d = ARM + position).
  *    Vis : C3 0,5 mm par tour, le chariotage (lecture du contact tirée et cachée ; au glisser elle suit la vitesse de
- *    la main : ÷3 tout doucement, ×25 lancée, donc 0,5 mm par tour au rythme de la main) ; C1, C2 0,15 mrad par tour (un glisser rapide
- *    accélère), A1, A2 0,02 mrad par tour, selon des axes à 45° de l'horizontale et de la verticale ; B1, B2 :
+ *    la main : ÷3 tout doucement, ×25 lancée, donc 0,5 mm par tour au rythme de la main) ; C1, C2 0,15 mrad par tour, grossières (20 µrad par pixel,
+ *    1/8 de tour par cran ; un glisser rapide accélère), A1, A2 0,02 mrad par tour, selon des axes à 45° de l'horizontale et de la verticale ; B1, B2 :
  *    compensatrice, 2,5 mrad par tour (B1 : axe horizontal, B2 : axe vertical). Lames réelles (séparatrice et
  *    compensatrice BK7 de 6 mm, image fantôme de 5 %) et lamelle couvre-objet : modélisées dans le moteur (cfg.lames,
  *    cfg.lamelle). Le chariot suit la vis C3 en douceur et l'image se brouille pendant un chariotage rapide (rendu.pose) :
@@ -225,7 +225,8 @@
   // ================= état =================
   function bancDepart() {
     return { lampe: "na", filtre: null, ent: { lampe: 0.27, cond: null, coll: null, dep: null }, depoli: true, iris: 0.010, lanterne: { cond: true, tirage: TIRAGE_DEFAUT },
-      sor: { l20: null, l1: 0.12, ecran: 1.12, oeil: OEIL_DEPART }, det: "ecran", acc: 0, accMode: "infini", feuille: null, vue: "det", porte: 1 };
+      sor: { l20: null, l1: 0.12, ecran: 1.12, oeil: OEIL_DEPART }, det: "ecran", acc: 0, accMode: "infini", feuille: null, vue: "det", porte: 1,
+      zoom: 1, zc: [0, 0] };
   }
   // Dérèglement n° graine : contact de C3 dans 5-20 mm, |e| de 0,3 à 3 mm, inclinaison de 2 à 10 mrad (franche :
   // deux taches nettement séparées en autocollimation, deux ronds décalés sur un écran lointain),
@@ -473,6 +474,23 @@
   var W_VUE = { ecran: 0.09, oeil: 0.07 * Q_OEIL, feuille: 0.045, iris: 0.004 };   // iris : demi-champ fixe (±4 mm), sans zoom : l'iris fermé (autocollimation) se voit bien, grand ouvert ses bords sortent du champ
   function irisVisible(st) { return st.iris != null && lampe(st).type !== "point"; }
   function vue(st) { return st.vue === "feuille" && st.feuille ? "feuille" : st.vue === "iris" && irisVisible(st) ? "iris" : st.det; }
+  // ================= vue AGRANDIE de l'écran (×1 / ×2 / ×4) =================
+  // S'approcher de l'écran, rien de plus : l'image est RECALCULÉE à la définition fine sur une fenêtre plus étroite
+  // (afin de juger la netteté d'un point ou de séparer les deux images d'un trou), jamais agrandie en pixels. Le zoom
+  // ne change donc ni l'exposition ni l'adaptation de l'œil : le moteur les mesure sur le CHAMP ENTIER (`Wg`), et les
+  // étapes comme les indices restent jugés sur le champ entier. Il ne vaut que pour la vue écran : l'œil est déjà à
+  // l'échelle angulaire d'un vrai œil, et l'iris comme la feuille ont leur cadrage propre.
+  var ZOOMS = [1, 2, 4];
+  function zoomDe(st) { return vue(st) === "ecran" ? (st.zoom || 1) : 1; }
+  function zcDe(st) { return zoomDe(st) === 1 || !st.zc ? [0, 0] : [st.zc[0] || 0, st.zc[1] || 0]; }
+  // Demi-largeur de la fenêtre affichée de l'écran (m) : le champ entier divisé par le zoom.
+  function Wvue(st) { return W_VUE.ecran / zoomDe(st); }
+  // Écran (m) ↔ surimpression (viewBox 0 0 440 440) : la fenêtre agrandie montre ±W/zoom autour de `st.zc`. Le
+  // capteur posé garde sa place PHYSIQUE sur l'écran ; c'est son dessin qui suit le zoom. Toute conversion entre un
+  // point de l'image et une position sur l'écran passe par ici (sinon le capteur se pose ailleurs qu'où l'on vise).
+  function kSurc(st) { return 220 * zoomDe(st) / W_VUE.ecran; }
+  function surcDe(st, x, y) { var k = kSurc(st), c = zcDe(st); return [220 + (x - c[0]) * k, 220 - (y - c[1]) * k]; }
+  function ecranDe(st, u, v) { var k = kSurc(st), c = zcDe(st); return [(u - 220) / k + c[0], (220 - v) / k + c[1]]; }
   // Luminosité : st.luminosite = "reelle" (défaut) ou "visible". Réelle : écran
   // (L = ρE/π, regardé des deux yeux à VISION.dObs) et œil (luminance équivalente 289 E / aire de la pupille, un œil)
   // passent par `vision` du module couleur, adaptation mesurée par le moteur sur l'image entière ; une figure sous le
@@ -515,7 +533,14 @@
   function affichage(st, bal) {
     var v = vue(st), a;
     if (v === "oeil") a = { W: W_VUE.oeil, cx0: st.oeilX || 0, cy0: st.oeilY || 0, expo: 1, bal: bal, fond: [0, 0, 0], cadre: [0, 0, 0, 0], retourne: true };
-    else a = { W: W_VUE.ecran, expo: 1, bal: bal, fond: [0, 0, 0], cadre: [8, 8, 432, 432], retourne: false };
+    else {
+      // Fenêtre affichée de l'écran : le champ entier à ×1, une fenêtre plus étroite et plus fine au-delà. `Wg`
+      // (champ entier) est la fenêtre de MESURE du moteur : l'exposition et l'adaptation de l'œil ne bougent donc pas
+      // d'un palier à l'autre — agrandir l'image n'éclaire pas davantage l'écran.
+      var zc = zcDe(st);
+      a = { W: Wvue(st), cx0: zc[0], cy0: zc[1], expo: 1, bal: bal, fond: [0, 0, 0], cadre: [8, 8, 432, 432], retourne: false,
+        Wg: W_VUE.ecran, cx0g: 0, cy0g: 0 };
+    }
     a.scene = sceneSig(st);   // la cible mesurée s'en souvient : c'est elle qui ancre le niveau d'adaptation
     if (v !== "oeil" && v !== "ecran") return a;
     if (reelle(st)) a.vision = visionDe(st, v);
@@ -1204,6 +1229,11 @@
     st.acc = clamp(st.acc - k * (ev && ev.shiftKey ? ((ev.ctrlKey || ev.metaKey) ? 0.002 : 0.02) : ev && ev.ctrlKey ? 0.5 : 0.1), 0, ACC_MAX);
   }
   var NOM_ACC = { infini: TRAD("À l'infini"), miroirs: TRAD("Sur les miroirs"), main: TRAD("À la main") };
+  // Les deux plans sur lesquels l'œil accroche seul, avec ce qu'ils veulent dire : le pied de l'observation (curseur
+  // segmenté) et le menu de l'œil les proposent tous les deux — un mode ajouté ici y va des deux côtés. « À la main »
+  // n'y est pas : c'est le curseur d'accommodation, qui ne se lit que là où il s'affiche.
+  var MODES_ACC = [["infini", TRAD("l'œil accommode à l'infini (ou sur son image par la lentille de sortie)")],
+    ["miroirs", TRAD("l'œil accommode sur le plan des miroirs (ou sur son image par la lentille de sortie)")]];
   // Où mettre le détecteur pour voir net le plan des miroirs (cible "miroirs") ou l'infini ("infini") : sens du
   // déplacement de l'écran, ou de l'accommodation de l'œil. Renvoie une phrase.
   function gesteDetecteur(st, cible) {
@@ -1375,7 +1405,10 @@
       // lui aussi passer le seuil de vision (critère de `adapterVision`) ; sinon il ne reste qu'une tache à regarder
       // (écran conjugué de la source par une lentille : tache à peine visible, fantôme perdu)
       if (c === "comp" && net && petit >= 1 && vis && VERRES_LAMES.fantome * vis.haut < 0.5 * vis.seuil) return { q: 0.75, sym: "fantome", ok: false };
-      return { q: 0.5 * net + 0.5 * petit, sym: !net ? "flou" : petit < 1 ? "grande" : "la", ok: !!net && petit >= 1 };
+      // Deux conditions à réunir pour juger de l'écart des images — qu'elles se forment là où l'on regarde, et qu'elles
+      // soient assez petites : le score les MULTIPLIE, une moyenne laissait un demi-remède compter comme un progrès
+      // (des images nettes mais trop grandes, ou petites mais floues) et l'indice s'arrêtait là.
+      return { q: net * petit, sym: !net ? "flou" : petit < 1 ? "grande" : "la", ok: !!net && petit >= 1 };
     }
     var V = vo === "blanc" ? m.Vmax : m.V, gp = Math.min(1, m.part / PART_REF[s.det]);
     return { q: V * gp, sym: gp < 0.5 ? "minuscule" : V >= 0.35 ? "la" : m.nfr < 0.35 ? "uniforme" : "brouillee", ok: V >= 0.35 && gp >= 0.5 };
@@ -1400,6 +1433,9 @@
   // partout, ce qui masque les défauts que les réglages fins doivent voir ; sauf en coin d'air, où un iris un peu
   // fermé ou une lampe reculée (source vue sous un plus petit angle) gardent nettes ses franges quand e grandit.
   // (état d'essai seulement : l'interface n'a plus de bouton « Sur la source », l'élève accommode à la main)
+  // Ce qu'on appelle « la source » dans les indices : l'objet éclairé dont chaque bras renvoie une image (le trou de
+  // l'iris, le dépoli, ou à défaut le corps de la lampe). Elle n'a pas besoin d'être collimatée — l'œil accommode
+  // dessus — mais ses images ne sont jugeables que si elle est PETITE : c'est l'iris qui la rétrécit (`SOURCE_PETITE`).
   function oeilSource(s) { if (s.det !== "oeil") detecteur(s, "oeil"); s.sor.l20 = s.sor.l1 = null; s.accMode = "source"; }
   function ecranInfini(s) { s.sor.l20 = null; s.sor.l1 = ELEMENTS.l1.defaut; deplacer(s, "sor", s.det, ELEMENTS.l1.defaut + ELEMENTS.l1.f); }
   function ecranMiroirs(s) { s.sor.l1 = null; s.sor.l20 = ELEMENTS.l20.defaut; deplacer(s, "sor", s.det, 1.12); }
@@ -1412,7 +1448,7 @@
     { id: "oeil-source", voies: ["images"],
       possible: function (st, G) { return lampe(st).type !== "point" && (!netSurSource(G) || st.det === "ecran"); },
       f: oeilSource,
-      quoi: function () { return TRAD("regarder la source à l'œil, sans lentille de sortie : chaque miroir en donne une image"); },
+      quoi: function () { return TRAD("regarder la source à l'œil (le trou de l'iris, ou le dépoli), sans lentille de sortie : chaque miroir en donne une image"); },
       comment: function (st) { return (st.det === "ecran" ? TRAD("Étagère, onglet Sortie : un clic sur la carte Œil, il remplace l'écran ; ") : "") +
         (sansLentille(st) ? "" : TRAD("retirer les lentilles de sortie ; ")) + (TEL ? TRAD("dans la feuille Observation, « À la main » : accommoder sur la source, au curseur.")
           : TAC ? TRAD("sous l'image, « À la main » : accommoder sur la source, au curseur.")
@@ -1533,12 +1569,29 @@
       if (F.q < F0.q + MARGE) return;
       if (!best || (F.ok && !best.ok) || (F.ok === best.ok && !F.ok && F.q > best.q + 0.02)) best = { gs: gs, q: F.q, ok: F.ok };
     }
-    L.forEach(function (g) { essai([g]); });
-    if (!best)        // aucun geste seul n'améliore : par paires (une trentaine d'essais au plus)
-      for (var i = 0; i < L.length; i++) for (var j = i + 1; j < L.length; j++) if (!best || !best.ok) essai([L[i], L[j]]);
-    if (best) {
-      var g1 = best.gs[0], g2 = best.gs[1];
-      return { cle: "m-" + c + "-" + best.gs.map(function (g) { return g.id; }).join("+"), sym: sym, gestes: best.gs.map(function (g) { return g.id; }),
+    // Une passe sur une liste d'essais : dès qu'un essai rend la figure JUGEABLE, il n'y a rien de mieux à chercher.
+    function passe(liste) {
+      best = null;
+      for (var i = 0; i < liste.length; i++) { essai(liste[i]); if (best && best.ok) break; }
+      return best;
+    }
+    // Un geste seul d'abord ; sinon DEUX gestes ensemble, même si un seul améliore déjà le score. Certaines figures
+    // demandent deux conditions à la fois — des images de la source nettes ET assez petites pour juger de leur écart,
+    // une lampe qui éclaire ET un dépoli posé : un demi-remède laisse la figure injugeable tout en améliorant le
+    // score, et l'indice envoyait l'élève devant une figure qu'il ne pouvait toujours pas juger (le score les
+    // multiplie, cf. `figureDe`, mais il peut encore progresser d'un facteur).
+    var seul = passe(L.map(function (g) { return [g]; }));
+    var choix = seul;
+    if (!(seul && seul.ok)) {
+      var paires = [];
+      for (var i = 0; i < L.length; i++) for (var j = i + 1; j < L.length; j++) paires.push([L[i], L[j]]);
+      var deux = passe(paires);      // une trentaine d'essais au plus, ~3 ms chacun
+      // les deux gestes s'ils suffisent ou s'ils font mieux ; sinon le demi-remède, jamais le silence
+      if (deux && (!seul || deux.q > seul.q + 0.02 || deux.ok)) choix = deux;
+    }
+    if (choix) {
+      var g1 = choix.gs[0], g2 = choix.gs[1];
+      return { cle: "m-" + c + "-" + choix.gs.map(function (g) { return g.id; }).join("+"), sym: sym, gestes: choix.gs.map(function (g) { return g.id; }),
         t1: TRAD("{0} : {1}{2}.", [SYMPTOMES[F0.sym], g1.quoi(st, vo), (g2 ? TRAD(", et {0}", [g2.quoi(st, vo)]) : "")]),
         t2: g1.comment(st, vo) + (g2 ? TRAD(" Puis : {0}", [g2.comment(st, vo)]) : "") };
     }
@@ -1907,6 +1960,8 @@
       migrerEtapes(st.etapes);
       if ("regle" in st) { if (st.regle) st.capteur = { type: "barrette", x: st.regle.x, y: st.regle.y, ang: st.regle.ang }; delete st.regle; }   // règle d'avant la barrette
       migrer(st); normaliserPorte(st);
+      if (!st.zoom) st.zoom = 1;
+      if (!st.zc) st.zc = [0, 0];
       if (st.accMode === "source") { st.acc = accommodation(st); st.accMode = "main"; }      // « Sur la source » n'existe plus : l'accommodation du moment, à la main
     }
     completer();
@@ -1919,10 +1974,19 @@
     // luminosite : interrupteur de l'affichage ; pupille : suivie par l'instrument (adaptation), jamais un geste
     var nPup = 0;
     // sel, selL : l'élément choisi (et ceux choisis avec lui), hors annulation : sinon chaque clic est une étape de Ctrl+Z
-    var SANS_ANNULER = ["cahier", "lumiere", "capReels", "etapes", "anti", "vise", "luminosite", "pupille", "sel", "selL"];
+    // zoom, zc : la vue agrandie de l'écran, hors annulation (comme le champ agrandi du goniomètre) : Ctrl+Z annule un
+    // réglage, pas un coup d'œil ; le zoom revient à ×1 en quittant la vue écran (cf. `modifie`).
+    var SANS_ANNULER = ["cahier", "lumiere", "capReels", "etapes", "anti", "vise", "luminosite", "pupille", "sel", "selL", "zoom", "zc"];
     function maintenant() { return root.performance ? root.performance.now() : Date.now(); }
+    // Le zoom ne vaut que pour la vue écran (cf. `zoomDe`) : on repart du champ entier en la quittant, par n'importe
+    // quel chemin (une pastille de vue, un changement de détecteur, un état relu).
+    function oublierZoom() {
+      if ((st.zoom || 1) === 1 || vue(st) === "ecran") return false;
+      st.zoom = 1; st.zc = [0, 0]; sale.obs = true; return true;
+    }
     function modifie(quoi) {
       normaliserPorte(st);       // support vidé, ou revenu contre la lampe
+      oublierZoom();
       (quoi || "dessin optique loupe obs").split(" ").forEach(function (q) { sale[q] = true; });
       sale.band = true;          // bandeau de l'élément choisi : valeurs mises à jour en place
       nPup = 0;
@@ -2031,7 +2095,11 @@
       tourner: function (dt) { st.C3 = Math.round(clamp(st.C3 + dt * PAS_C3, 0, C3_MAX) * 1e5) / 1e5; modifie(); } });
     function visInc(id, cle, x, y, axe, lx, ly, anc) {
       return vis(id, { x: x, y: y, long: 15, diam: 13, axe: axe, nom: id.charAt(0) + "₁₂"[+id.charAt(1) - 1], lx: lx, ly: ly, ancre: anc,
-        accel: id.charAt(0) === "C" ? 25 : 0, fin: id.charAt(0) !== "C",
+        accel: id.charAt(0) === "C" ? 4 : 0, fin: id.charAt(0) !== "C",
+        // C₁, C₂ GROSSIÈRES (le fin passe par A₁, A₂ : seuil 5 µrad) : 2/15 de tour = 20 µrad par pixel quel que soit le
+        // zoom du dessin, ×4 au plus lancées ; molette 1/8 de tour (19 µrad), Ctrl un tour. Au roulement du cylindre
+        // (≈ 3 µrad par pixel, moins dessin zoomé) et à 1/40 de tour par cran, C seule faisait le réglage fin.
+        pasPx: id.charAt(0) === "C" ? 2 / 15 : 0, pasMolette: id.charAt(0) === "C" ? [1 / 8] : null, pasCtrl: id.charAt(0) === "C" ? 1 : 0,
         tours: function () { return st[cle]; }, tourner: function (dt) { st[cle] += dt; modifie(); } });
     }
     visInc("C1", "c1", -19, 0, "y", -12, 4, "end");
@@ -2539,7 +2607,19 @@
           it.push({ lab: q[1], coche: q[2], act: function () { clicCarte(q[0]); } });
         });
         if (id === "lampe" || id === "filtre") it.push({ lab: TRAD("Filtre") + " ▸", sub: itemsFiltre() });
-        if (id === "det") it.push({ lab: TRAD("Remplacer par"), sub: [{ lab: st.det === "ecran" ? TRAD("Œil") : TRAD("Écran"), act: function () { changerDet(st.det === "ecran" ? "oeil" : "ecran"); } }] });
+        if (id === "det") {
+          it.push({ lab: TRAD("Remplacer par"), sub: [{ lab: st.det === "ecran" ? TRAD("Œil") : TRAD("Écran"), act: function () { changerDet(st.det === "ecran" ? "oeil" : "ecran"); } }] });
+          // Où l'œil fait son point, sans passer par l'observation : les deux plans du montage, qu'un œil réel
+          // accroche seul. « À la main » n'y est pas — c'est le curseur d'accommodation, qui ne se lit que là où
+          // il s'affiche (pied de l'observation, ou feuille Observation au doigt).
+          if (st.det === "oeil") {
+            var ma = modeAcc(st);
+            MODES_ACC.forEach(function (q) {
+              it.push({ lab: NOM_ACC[q[0]], coche: ma === q[0], a3: "<b>" + NOM_ACC[q[0]] + "</b> — " + q[1],
+                act: function () { st.accMode = q[0]; modifie("optique obs"); } });
+            });
+          }
+        }
         if (/^(cond|coll|l20|l1)$/.test(id)) {
           var bl = bancDe(id), lis = bl === "ent" ? ["cond", "coll"] : ["l20", "l1"];
           it.push({ lab: TRAD("Remplacer par"), sub: lis.filter(function (k) { return k !== id; }).map(function (k) {
@@ -2848,6 +2928,10 @@
 
     // ================= observation =================
     var cvWrap = el("div", "pl-cv", K.obs); cvWrap.tabIndex = 0;
+    // L'image observée, pour qui ne la voit pas : le zoom (molette sur l'écran, pincement au doigt) et les deux
+    // gestes de l'œil. Pas de `data-a3` ici : il passerait AVANT `survolImage`, qui dit le geste de ce qu'on survole
+    // (le capteur, la barrette) et doit rester maître de la ligne.
+    cvWrap.setAttribute("aria-label", TRAD("Image observée : {0} pour agrandir l'écran, glisser pour s'y déplacer ; à l'œil, glisser : déplacer l'œil", [K.geste("zoom-image")]));
     var cv = el("canvas", "pl-cv-gl", cvWrap); cv.width = cv.height = 440;
     var cv2 = el("canvas", "pl-cv-cpu", cvWrap); cv2.width = cv2.height = 440; cv2.hidden = true;
     var surc = svg("svg", { class: "pl-surc", viewBox: "0 0 440 440" }, cvWrap);
@@ -2899,6 +2983,31 @@
       else if (ctx2) { ctx2.fillStyle = "#000"; ctx2.fillRect(0, 0, 440, 440); }
     }
     function montrerCanvas() { var f = vue2D() || !MOT; cv.hidden = f; cv2.hidden = !f; }
+    // ---- vue agrandie de l'écran : paliers ×1 / ×2 / ×4 autour d'un centre (m), borné au champ ----
+    // Rien n'est agrandi après coup : `poserVue` change la FENÊTRE, et le moteur la recalcule à la définition fine
+    // (`affichage` lui donne `W = W_VUE.ecran / zoom`). L'exposition et l'adaptation, elles, se mesurent sur le champ
+    // entier : s'approcher de l'écran ne change donc pas la luminosité de l'image.
+    function poserVue(z, zc) {
+      var m = W_VUE.ecran * (1 - 1 / z);
+      st.zoom = z; st.zc = z === 1 ? [0, 0] : [clamp(zc[0], -m, m), clamp(zc[1], -m, m)];
+      modifie("optique obs");
+    }
+    // Le point visé (sous le pointeur, ou sous le centre des doigts) reste où il est : on s'approche de ce qu'on regarde.
+    function zoomerEcran(k, ev) {
+      if (vue(st) !== "ecran") return;
+      var z0 = st.zoom || 1, i = ZOOMS.indexOf(z0), z1 = ZOOMS[clamp((i < 0 ? 0 : i) + k, 0, ZOOMS.length - 1)];
+      if (z1 === z0) return;
+      var c = zcDe(st), q = c;
+      if (ev) q = versEcran(ev);
+      var r = z0 / z1;
+      poserVue(z1, [q[0] - (q[0] - c[0]) * r, q[1] - (q[1] - c[1]) * r]);
+    }
+    // Point de l'écran (m) sous le pointeur : la surimpression couvre l'image, donc ses bornes sont celles de l'image
+    // affichée (fenêtre agrandie comprise).
+    function versEcran(ev) {
+      var r = surc.getBoundingClientRect();
+      return ecranDe(st, (ev.clientX - r.left) / (r.width || 440) * 440, (ev.clientY - r.top) / (r.height || 440) * 440);
+    }
     // Repli sans carte graphique : une passe de rayons par image jusqu'à CPU.max, puis — le niveau d'adaptation
     // continuant de rejoindre sa cible — la seule conversion en couleurs, 25 fois par seconde au plus. Même loi de
     // fondu qu'au moteur (module couleur) et même ancrage par scène : les deux chemins ne divergent pas selon la machine.
@@ -2914,7 +3023,9 @@
       var a = affichage(st, BAL), n = CPU.res;
       img2.width = img2.height = n;
       var ic = img2.getContext("2d"), id = ic.createImageData(n, n), Dd = id.data, p, Y = new Float64Array(n * n);
-      // luminosité (comme le moteur, `creerMoteur` du module couleur) : adaptation sur l'image accumulée
+      // luminosité (comme le moteur, `creerMoteur` du module couleur) : adaptation sur l'image accumulée — donc sur la
+      // fenêtre affichée quand l'écran est agrandi. Le repli sans carte graphique n'a pas la définition qui permettrait
+      // une passe de plus sur le champ entier ; le moteur, lui, le mesure sur le champ entier (`aff.Wg`).
       for (p = 0; p < n * n; p++) Y[p] = Math.max(CPU.acc[3 * p + 1] / CPU.n, 0);
       var expo = a.expo, vis = null, sv = 1;
       if (a.auto) { var ys = Array.prototype.filter.call(Y, function (y) { return y > 0; }).sort(function (x, y) { return x - y; }); if (ys.length) { expo = 0.9 / ys[Math.floor(0.99 * (ys.length - 1))]; if (a.visible) vis = CO.parametresVisible(0.9 / expo, a.visible); } }
@@ -3097,14 +3208,14 @@
       ["photodiode", "Photodiode", TRAD("éclairement en fonction du déplacement du chariot")],
       ["fibre", TRAD("Fibre (spectromètre)"), TRAD("spectre de la lumière en ce point")]];
     function placerCapteur(g, c) {
-      var k = 220 / W_VUE.ecran;
-      g.setAttribute("transform", "translate(" + (220 + c.x * k) + " " + (220 - c.y * k) + ") rotate(" + (-(c.ang || 0)) + ")");
+      var p = surcDe(st, c.x, c.y);
+      g.setAttribute("transform", "translate(" + p[0] + " " + p[1] + ") rotate(" + (-(c.ang || 0)) + ")");
     }
     function dessinerSurc() {
       surc.innerHTML = "";
       var c = st.capteur;
       if (vue(st) !== "ecran" || !c) return;
-      var W = W_VUE.ecran, k = 220 / W, g = svg("g", { class: "pl-capteur-t pl-capteur-" + c.type }, surc);
+      var W = W_VUE.ecran, k = kSurc(st), g = svg("g", { class: "pl-capteur-t pl-capteur-" + c.type }, surc);
       if (c.type === "barrette") {
         var Lb = capteurs(st).L, L = Lb * k, H = 0.010 * k, pasG = Lb < 0.05 ? 0.001 : 0.01;   // graduations : mm ou cm
         svg("rect", { x: -L / 2 - 4, y: -H / 2, width: L + 8, height: H, rx: 2, fill: "#20252b", "fill-opacity": .55, stroke: "#8f99a5", "stroke-opacity": .6, "stroke-width": .8 }, g);
@@ -3163,12 +3274,13 @@
       if (!q || q.bouge || q.id !== ev.pointerId || Math.hypot(ev.clientX - q.x, ev.clientY - q.y) > 8 || maintenant() - q.t > 500) return;
       var r = surc.getBoundingClientRect(), c = st.capteur;
       if (!c || !r.width || !r.height) return;
-      // écran → unités de la surimpression (viewBox 0 0 440 440 dans une boîte carrée), puis unités de l'écran
-      // observé : même conversion que le glisser du capteur, bornée au carré de l'image.
-      var k = 220 / W_VUE.ecran;
+      // écran → unités de la surimpression (viewBox 0 0 440 440 dans une boîte carrée), puis position sur l'écran
+      // observé — même conversion que le glisser du capteur et que la vue agrandie (`ecranDe` : ±W/zoom autour du
+      // centre), bornée au carré de l'écran. Un tap au ×4 pose donc le capteur là où le doigt le désigne vraiment.
       var u = clamp((ev.clientX - r.left) / r.width * 440, 0, 440), v = clamp((ev.clientY - r.top) / r.height * 440, 0, 440);
-      c.x = clamp((u - 220) / k, -W_VUE.ecran, W_VUE.ecran);
-      c.y = clamp((220 - v) / k, -W_VUE.ecran, W_VUE.ecran);
+      var p = ecranDe(st, u, v);
+      c.x = clamp(p[0], -W_VUE.ecran, W_VUE.ecran);
+      c.y = clamp(p[1], -W_VUE.ecran, W_VUE.ecran);
       var g = surc.querySelector(".pl-capteur-t");
       if (g) placerCapteur(g, c);
       CAP.sale = true; modifie("obs");
@@ -3650,10 +3762,12 @@
       } else return;
       if (c.type === "barrette") dessinerBarrette(); else dessinerSpectre();
     }
-    // Molette sur l'image (coque : pas accumulés, cible figée) : l'image n'est pas zoomable (affichage du moteur à champ
-    // fixe ; un zoom fausserait l'adaptation de l'œil, mesurée sur l'image affichée) ; elle garde donc ses réglages
-    // propres. Barrette posée : la tourner, 5° par cran (Maj : 1° ; Ctrl+Maj : 0,1° ; Ctrl : 15°) ; à l'œil : accommoder, 0,1 δ par cran
-    // (Maj : 0,02 ; Ctrl+Maj : 0,002 ; Ctrl : 0,5) ; ailleurs rien (la page ne défile pas).
+    // Molette sur l'image (coque : pas accumulés, cible résolue à chaque événement pour un zoom) : sur l'écran, elle
+    // APPROCHE de l'écran (paliers ×1 / ×2 / ×4 autour du pointeur) ; la barrette posée garde la sienne (la tourner,
+    // 5° par cran : Maj 1° · Ctrl+Maj 0,1° · Ctrl 15°) ; à l'œil : accommoder, 0,1 δ par cran (Maj 0,02 · Ctrl+Maj
+    // 0,002 · Ctrl 0,5) ; ailleurs rien (la page ne défile pas).
+    var MOL_ECRAN = function (k, ev) { zoomerEcran(k, ev); };
+    MOL_ECRAN.fige = false;   // le zoom ne vaut que tant que le pointeur est sur l'image (sinon il continuerait après l'avoir quittée)
     K.cibleMolette(function (t) {
       if (!t || !t.closest || !cvWrap.contains(t)) return null;
       var c = st.capteur;
@@ -3661,6 +3775,8 @@
         var g = surc.querySelector(".pl-capteur-t");
         c.ang = ((c.ang || 0) - k * (ev.shiftKey ? ((ev.ctrlKey || ev.metaKey) ? 0.1 : 1) : ev.ctrlKey ? 15 : 5) + 3600) % 360; if (g) placerCapteur(g, c); CAP.sale = true; K.modifie();
       };
+      // Sur l'écran : agrandir ; l'image en 2D (pas assez de lumière, laser à l'œil) n'a rien à agrandir.
+      if (vue(st) === "ecran" && !vue2D()) return MOL_ECRAN;
       return function (k, ev) {
         // en accommodation assistée, la molette ne fait rien (l'image ne se zoome pas : un essai de zoom par mégarde ne
         // doit pas faire passer « À la main ») ; l'événement est pris quand même (la page ne défile pas)
@@ -3708,7 +3824,63 @@
     function lacherOeil() { OE.prise = null; }
     cvWrap.addEventListener("pointerup", lacherOeil);
     cvWrap.addEventListener("pointercancel", lacherOeil);
-    cvWrap.addEventListener("dblclick", function () { if (oeilActif()) poserOeil(0, 0); });
+    // ---- écran agrandi : glisser l'image pour s'y déplacer ; double-clic : revenir au champ entier ----
+    // Le capteur posé garde SON glisser (prise sur `.pl-capteur-t`) ; au ×1 il n'y a rien à déplacer, le geste ne prend
+    // donc pas la place de l'appui qui pose un capteur au doigt (`TAPC`, qui s'annule dès 8 px de déplacement).
+    var PRV = null;
+    cvWrap.addEventListener("pointerdown", function (ev) {
+      if (ev.button || vue(st) !== "ecran" || zoomDe(st) === 1 || vue2D()) return;
+      if (ev.target.closest && ev.target.closest(".pl-capteur-t")) return;   // le capteur : il se glisse
+      PRV = { x: ev.clientX, y: ev.clientY };
+      try { cvWrap.setPointerCapture(ev.pointerId); } catch (e) { /* jsdom */ }
+      cvWrap.focus({ preventScroll: true }); ev.preventDefault();
+    });
+    cvWrap.addEventListener("pointermove", function (ev) {
+      if (!PRV) return;
+      var dx = ev.clientX - PRV.x, dy = ev.clientY - PRV.y;
+      if (!dx && !dy) return;
+      PRV.x = ev.clientX; PRV.y = ev.clientY;
+      // même échelle que la surimpression : la fenêtre affichée fait 2·Wvue sur la largeur de l'image
+      var r = surc.getBoundingClientRect(), k = 2 * Wvue(st) / (r.width || 440);
+      poserVue(st.zoom, [zcDe(st)[0] - dx * k, zcDe(st)[1] + dy * k]);
+    });
+    function lacherVue() { PRV = null; }
+    cvWrap.addEventListener("pointerup", lacherVue);
+    cvWrap.addEventListener("pointercancel", lacherVue);
+    cvWrap.addEventListener("pointerleave", lacherVue);
+    cvWrap.addEventListener("dblclick", function () {
+      if (oeilActif()) poserOeil(0, 0);
+      else if (vue(st) === "ecran" && zoomDe(st) > 1) poserVue(1, [0, 0]);
+    });
+    // Au doigt, DEUX DOIGTS sur l'image font ce que font les boutons de l'image : sur l'ÉCRAN, ils agrandissent par
+    // paliers (un cran par 30 % d'écart, miettes gardées) et, déplacés ensemble, font glisser la vue agrandie ; à
+    // l'ŒIL, ils accommodent (vers le haut : plus loin — comme la pastille de l'œil et la molette) et un seul doigt
+    // déplace l'œil. La vue à l'œil ne se pince donc pas (elle est déjà à l'échelle angulaire et à la résolution d'un
+    // vrai œil), et un pincement mené droit ne fait pas dériver l'accommodation : le glissement commun ne compte
+    // qu'au-delà de 8 px (seuil `ENGAGE` de la couche). UN SEUL gestionnaire : `K.Mobile.observation` remplace le
+    // précédent sans erreur — les deux gestes vivent donc ici, aiguillés par la vue.
+    var ACC_PX = 0.012;          // δ par pixel glissé : toute la hauteur de l'image fait à peu près la course de l'œil
+    var restePince = 0;
+    if (K.Mobile && K.Mobile.observation) K.Mobile.observation({ pincer: function (dn, c, d) {
+      if (vue(st) === "ecran" && !vue2D()) {
+        if (d && zoomDe(st) > 1) {      // les doigts déplacés ensemble : la vue agrandie, comme le glisser d'un doigt
+          var r = surc.getBoundingClientRect(), k = 2 * Wvue(st) / (r.width || 440);
+          poserVue(st.zoom, [zcDe(st)[0] - d.x * k, zcDe(st)[1] + d.y * k]);
+        }
+        if (!dn) return;
+        restePince += dn;               // pas fractionnaires accumulés : un palier par 30 % d'écart des doigts
+        var kz = Math.trunc(restePince);
+        if (!kz) return;
+        restePince -= kz;
+        zoomerEcran(kz, null);
+        return;
+      }
+      restePince = 0;
+      if (!d || !d.y || !oeilActif()) return;
+      if (modeAcc(st) !== "main") { st.acc = accommodation(st); st.accMode = "main"; }   // part de là où l'œil faisait son point
+      st.acc = clamp(st.acc + d.y * ACC_PX, 0, ACC_MAX);
+      modifie("optique obs");
+    } });
     // Flèches : actives dans toute la vue à l'œil, quel que soit le focus (sauf saisie dans un champ), pour régler A₁, A₂ à
     // la molette d'une main et déplacer l'œil de l'autre ; un clic sur une vis ne les coupe pas.
     function flecheOeil(ev) {
@@ -3737,6 +3909,19 @@
         var b = el("button", "", rv, q[1]); b.type = "button"; b.setAttribute("aria-pressed", q[0] === vc ? "true" : "false"); b.setAttribute("data-a3", q[2]);
         b.addEventListener("click", function () { if (st.vue !== q[0]) { st.vue = q[0]; modifie("optique obs"); } });
       });
+      // Vue agrandie de l'écran : − ×n + (paliers ×1, ×2, ×4), comme le champ du goniomètre. Le zoom ne vaut que pour
+      // l'écran — l'œil est déjà à l'échelle angulaire d'un vrai œil, l'iris et la feuille ont leur cadrage — et ne
+      // change ni l'exposition ni l'adaptation, mesurées sur le champ entier (cf. `affichage`).
+      if (v === "ecran") {
+        var zb = el("span", "pl-obs-b pl-zoom", T), z = st.zoom || 1;
+        var bM = K.bouton(zb, "−", function () { zoomerEcran(-1); }, "pl-btn-p");
+        bM.disabled = z === 1;
+        bM.setAttribute("data-a3", TRAD("<b>Voir l'écran de plus loin</b> — palier précédent (×4 → ×2 → ×1){0}", [K.geste("touche-moins")]));
+        el("span", "pl-obs-n pl-zoom-n", zb, "×" + z);
+        var bP = K.bouton(zb, "+", function () { zoomerEcran(1); }, "pl-btn-p");
+        bP.disabled = z === ZOOMS[ZOOMS.length - 1];
+        bP.setAttribute("data-a3", TRAD("<b>S'approcher de l'écran</b> — palier suivant (×1 → ×2 → ×4), recalculé à la définition fine : la netteté d'un point, les deux images d'un trou ne se jugent qu'agrandies{0}", [K.geste("touche-plus")]));
+      }
       var bMes = K.bouton(T, TRAD("Mesurer ▾"), function () {}, "bc-dm-b pl-btn-p");
       bMes.disabled = v !== "ecran";
       bMes.setAttribute("data-a3", v === "ecran" ? TRAD("<b>Mesurer</b> — poser sur l'écran une barrette CCD, une photodiode, la fibre d'un spectromètre")
@@ -3762,14 +3947,14 @@
       }
       if (laserOeil()) el("span", "pl-alerte", Pd, TRAD("⚠ Laser : ne jamais regarder le faisceau, même à travers l'appareil. L'œil le concentre en un point de la rétine et la brûle, sans douleur et sans retour. Observer sur l'écran."));
       else if (v === "oeil") {
-        var ma = modeAcc(st), sg = K.seg(Pd, [["infini", NOM_ACC.infini], ["miroirs", NOM_ACC.miroirs], ["main", NOM_ACC.main]], ma, function (m) {
+        var ma = modeAcc(st), sg = K.seg(Pd, MODES_ACC.map(function (q) { return [q[0], NOM_ACC[q[0]]]; })
+          .concat([["main", NOM_ACC.main]]), ma, function (m) {
           if (m === "main") st.acc = accommodation(st);
           st.accMode = m; modifie("optique obs");
         });
         sg.classList.add("pl-acc-mode");
-        [["infini", TRAD("l'œil accommode à l'infini (ou sur son image par la lentille de sortie)")], ["miroirs", TRAD("l'œil accommode sur le plan des miroirs (ou sur son image par la lentille de sortie)")],
-          ["main", TEL ? TRAD("l'accommodation se règle au curseur de la feuille Observation")
-            : TAC ? TRAD("l'accommodation se règle au curseur") : TRAD("l'accommodation se règle au curseur ou à la molette sur l'image")]].forEach(function (q, i) {
+        MODES_ACC.concat([["main", TEL ? TRAD("l'accommodation se règle au curseur de la feuille Observation, ou par deux doigts glissant verticalement sur l'image")
+            : TAC ? TRAD("l'accommodation se règle au curseur") : TRAD("l'accommodation se règle au curseur ou à la molette sur l'image")]]).forEach(function (q, i) {
           var b = sg.querySelectorAll("button")[i]; if (b) b.setAttribute("data-a3", "<b>" + NOM_ACC[q[0]] + "</b> — " + q[1]);
         });
         if (ma === "main") {
@@ -3882,7 +4067,7 @@
     var VIS_FINE = TRAD("glisser : la faire rouler (Maj : dix fois plus fin · Ctrl+Maj : cent fois) · molette : 1/40 de tour par cran (Maj 1/400 · Ctrl+Maj 1/4000 · Ctrl 1/4)");
     var TXT_VIS = {
       C3: TRAD("<b>C₃</b>, vis micrométrique du chariot de M₂ — glisser : la faire rouler (lancée, elle tourne plus vite ; tout doucement, moins vite que la main · Maj : dix fois plus fin · Ctrl+Maj : cent fois) · molette : une division (10 µm) par cran, Maj 1 µm, Ctrl+Maj 0,1 µm, Ctrl 0,1 mm · lecture : vernier sous l'image"),
-      C1: TRAD("<b>C₁</b>, vis d'inclinaison de M₂, grossière — glisser : la faire rouler (lancée, elle tourne plus vite) · molette : 1/40 de tour par cran (Ctrl : un tour, pour amener vite les taches l'une sur l'autre) · on affine avec A₁, A₂"),
+      C1: TRAD("<b>C₁</b>, vis d'inclinaison de M₂, grossière — glisser : la faire rouler (lancée, elle tourne plus vite) · molette : 1/8 de tour par cran (Ctrl : un tour, pour amener vite les taches l'une sur l'autre) · on affine avec A₁, A₂"),
       A1: TRAD("<b>A₁</b>, vis d'inclinaison de M₁, fine — {0}", [VIS_FINE]),
       B1: TRAD("<b>B₁</b>, vis de la compensatrice : l'oriente — {0}", [VIS_FINE]),
       B2: TRAD("<b>B₂</b>, vis de la compensatrice : règle son excentricité — {0}", [VIS_FINE])
@@ -3906,7 +4091,7 @@
       var sens = b === "ent" ? TRAD("molette vers le haut : vers l'appareil") : TRAD("molette vers le haut : vers la droite");
       return TRAD("<b>{0}</b> — glisser, molette, {1} : le long du banc{2} ({3} ; 1 mm par cran, Maj 0,1 · Ctrl+Maj 0,01 · Ctrl 1 cm)", [nm, dep, avec, sens]) +
         (R2 && R2.lab !== "position" && R2.lab.indexOf("position") ? TRAD(" · {0} : {1}", [reg, R2.lab]) : "") +
-        TRAD(" · clic droit : {0}", [id === "lampe" || id === "det" ? TRAD("remplacer, position") : TRAD("position, retirer")]) + (id === "det" && st.det === "oeil" ? TRAD(" · l'accommoder, le déplacer de côté : sur l'image") : "");
+        TRAD(" · clic droit : {0}", [id === "det" ? (st.det === "oeil" ? TRAD("remplacer, où il fait son point") : TRAD("remplacer, position")) : id === "lampe" ? TRAD("remplacer, position") : TRAD("position, retirer")]) + (id === "det" && st.det === "oeil" ? TRAD(" · l'accommoder, le déplacer de côté : sur l'image") : "");
     }
     function textePast(id) {
       var R2 = reglage(id), nm = K.esc(nomEl(id));
@@ -3938,11 +4123,15 @@
         (c.type === "barrette" ? TRAD(" · molette : la tourner, 5° par cran (Maj 1° · Ctrl+Maj 0,1° · Ctrl 15°)") : "")]);
       if (laserOeil()) return TRAD("<b>Laser</b> — ne jamais le regarder, même à travers l'appareil : observer sur l'écran");
       if (v === "oeil") return PHONE
-        ? TRAD("<b>Image à l'œil</b> — glisser : déplacer l'œil · accommodation (« À la main ») et capteurs dans la feuille Observation")
+        ? TRAD("<b>Image à l'œil</b> — glisser : déplacer l'œil · deux doigts en glissant verticalement : accommoder (vers le haut : plus loin) · « À la main » et capteurs dans la feuille Observation")
         : TRAD("<b>Image à l'œil</b> — glisser : déplacer l'œil (Maj : fin · Ctrl+Maj : ultrafin) · molette (« À la main ») : accommoder, vers le haut = plus loin (Maj : fin · Ctrl+Maj : ultrafin · Ctrl : gros) · double-clic : œil recentré · {0} : déplacer l'œil", [k_("← → ↑ ↓")]);
-      if (v === "ecran") return PHONE
+      if (v === "ecran") return (PHONE
         ? TRAD("<b>Image sur l'écran</b> — {0}feuille Observation : y poser une barrette, une photodiode, la fibre d'un spectromètre · un appui sur l'image : placer le capteur", [(c ? TRAD("glisser le capteur : le déplacer · ") : "")])
-        : TRAD("<b>Image sur l'écran</b> — {0}Mesurer ▾ : y poser une barrette, une photodiode, la fibre d'un spectromètre", [(c ? TRAD("glisser le capteur : le déplacer · ") : "")]);
+        : TRAD("<b>Image sur l'écran</b> — {0}Mesurer ▾ : y poser une barrette, une photodiode, la fibre d'un spectromètre", [(c ? TRAD("glisser le capteur : le déplacer · ") : "")]))
+        + (zoomDe(st) > 1
+          ? (PHONE ? TRAD(" · pincer : agrandir · glisser : se déplacer dans l'image")
+            : TRAD(" · molette : agrandir · glisser : se déplacer dans l'image · double-clic : tout l'écran"))
+          : (PHONE ? TRAD(" · pincer : agrandir l'image") : TRAD(" · molette : agrandir l'image")));
       if (v === "iris") return TRAD("<b>Face de l'iris</b>, côté appareil — au centre, le trou ; autour, sur ses lames, la lumière renvoyée par les miroirs");
       return TRAD("<b>Feuille</b> — elle cache son miroir : un seul faisceau revient vers la sortie");
     }
@@ -3974,7 +4163,7 @@
     var GESTES = {
       [TRAD("Appareil")]: [[TRAD("vis : glisser"), TAC ? TRAD("la faire rouler (Fin : dix fois plus fin) ; C₁, C₂ grossières (lancées, elles tournent plus vite), A₁, A₂ fines")
           : TRAD("la faire rouler (Maj : dix fois plus fin · Ctrl+Maj : cent fois) ; C₁, C₂ grossières, sans Maj (lancées, elles tournent plus vite), A₁, A₂ fines")]]
-        .concat(TAC ? [] : [[TRAD("vis : molette"), TRAD("1/40 de tour par cran (Maj 1/400 · Ctrl+Maj 1/4000 · Ctrl 1/4) (C₁, C₂ : Ctrl = un tour) ; C₃ et tout le chariot : une division (10 µm), Maj 1 µm, Ctrl+Maj 0,1 µm, Ctrl 0,1 mm")]])
+        .concat(TAC ? [] : [[TRAD("vis : molette"), TRAD("1/40 de tour par cran (Maj 1/400 · Ctrl+Maj 1/4000 · Ctrl 1/4) (C₁, C₂ : 1/8, Ctrl = un tour) ; C₃ et tout le chariot : une division (10 µm), Maj 1 µm, Ctrl+Maj 0,1 µm, Ctrl 0,1 mm")]])
         .concat([[TRAD("lamelle"), TRAD("glisser : son bord le long du miroir")],
           [TAC ? TRAD("appui long sur la compensatrice") : TRAD("clic sur la compensatrice"), TAC ? TRAD("le menu, « Régler la compensatrice » : mise parallèle à la séparatrice, l'étape 1 sautée")
             : TRAD("la choisir ; « Régler la compensatrice » au bandeau ou au clic droit : mise parallèle à la séparatrice, l'étape 1 sautée")],
@@ -4001,6 +4190,11 @@
         .concat(TAC ? [] : [[TRAD("à l'œil : molette"), TRAD("« À la main » seulement : accommoder, vers le haut = plus loin (Maj : fin · Ctrl+Maj : ultrafin · Ctrl : gros)")],
           [TRAD("à l'œil : double-clic"), TRAD("œil recentré")]])
         .concat([[TRAD("vernier de C₃"), TRAD("lire le manchon et le tambour, taper la lecture, « Vérifier ma lecture »")]])
+        // écran agrandi : les mêmes paliers que le champ du goniomètre, recalculés à la définition fine (l'exposition
+        // et l'adaptation de l'œil, elles, restent mesurées sur le champ entier)
+        .concat(PHONE ? [[TRAD("sur l'écran : pincer"), TRAD("agrandir l'image (×1, ×2, ×4) ; deux doigts qui glissent ensemble : se déplacer dans l'image ; « − », au-dessus de l'image : revenir au champ entier")]]
+          : [[TRAD("sur l'écran : {0}", [K.geste("zoom-image-autour")]), TRAD("agrandir l'image (×1, ×2, ×4) ; glisser : se déplacer dans l'image ; double-clic dans l'image : tout l'écran")],
+            [TRAD("sur l'écran : touches"), TRAD("{0} {1} : agrandir, {2} : tout l'écran", [k_("+"), k_("−"), k_("0")])]])
         // capteurs et courbes de capteur : au téléphone, trois boutons dans la feuille Observation et le tap sur
         // l'image (cf. dessinerObs) ; à la souris, le menu « Mesurer ▾ » et la molette sur le graphe ; sur une
         // tablette, le menu (disposition d'ordinateur) mais le doigt, qui n'a ni molette ni tap-pour-poser
@@ -4028,6 +4222,9 @@
       if (t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable)) return;
       if (ev.key === "?") K.panneauGestes(GESTES);
       else if (ev.key === "f" || ev.key === "F") basculerFaisceau();
+      else if (ev.key === "+" || ev.key === "=") { if (vue(st) === "ecran") zoomerEcran(1); else return; }
+      else if (ev.key === "-" || ev.key === "−") { if (vue(st) === "ecran") zoomerEcran(-1); else return; }
+      else if (ev.key === "0") { if (vue(st) === "ecran") poserVue(1, [0, 0]); else return; }
       else return;
       ev.preventDefault();
     }
@@ -4266,6 +4463,7 @@
     })();
     function rafraichir() {
       c3Vu = st.C3; c0Prec = null;
+      oublierZoom();
       Object.keys(sale).forEach(function (k) { sale[k] = true; });
       Object.keys(V).forEach(function (k) { V[k].dessiner(); });
       aSale = true; tModif = 0; majFaisceau();
@@ -4347,6 +4545,13 @@
         if (MOT && MOT.rendu && MOT.rendu.gl) { try { var x = MOT.rendu.gl.getExtension("WEBGL_lose_context"); if (x) x.loseContext(); } catch (e) {} }
       },
       _etat: function () { return st; }, _moteur: MOT, _analyser: analyser, _cahier: CA, _capteur: CAP, _oeil: OE, _cv: cvWrap,
+      // Vue agrandie de l'écran, pour le test DOM : jsdom n'a ni canvas ni WebGL, mais la fenêtre affichée, la fenêtre
+      // de MESURE (celle que le moteur reçoit : elle ne doit pas bouger d'un palier à l'autre) et les conversions
+      // écran ↔ image se lisent sans rien dessiner.
+      _zoom: function () { return { zoom: st.zoom || 1, zc: zcDe(st), W: Wvue(st), Wg: W_VUE.ecran }; },
+      _affichage: function () { return affichage(st, BAL); },
+      _surc: function (x, y) { return surcDe(st, x, y); },
+      _versEcran: function (u, v) { return ecranDe(st, u, v); },
       // après une modification directe de l'état (captures, mode prof) : tout redessiner, sans animation
       _rafraichir: function () { completer(); rafraichir(); }
     };

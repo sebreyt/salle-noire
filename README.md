@@ -15,6 +15,8 @@ et pour la préparation aux concours d'enseignement (agrégation, CAPES) ;
 utilisables librement en cours, en TD ou à la maison.
 
 **Version en ligne : <https://optique.cpge-michelet.fr>** (sans compte, rien à installer).
+**Installable sur téléphone** — icône du site depuis l'accueil, icône de l'instrument depuis
+sa page — et utilisable **hors ligne** une fois la page visitée.
 
 ## Essayer localement
 
@@ -38,6 +40,7 @@ le serveur de la version en ligne) sont inopérants en local.
 | `pages/` | Sources des pages servies : accueil, « Modèle physique », « Prise en main », style, vignettes et captures (`img/`), figures SVG (`schemas/`), KaTeX |
 | `site/` | Sortie complète du build — servable tel quel |
 | `outils/construire_site.py` | Reconstruit `site/` à partir de `src/` + `pages/` |
+| PWA | `pages/sw-source.js` (service worker : le build y injecte la liste précachée) et `pages/pwa.js` (enregistrement) ; le build écrit `site/sw.js`, les quatre `site/**/manifest.webmanifest` et leurs icônes 192 / 512 / maskable |
 | `tests/` | Référence Python des trois moteurs + tests de concordance JS ↔ Python, avec leurs points de contrôle (`app_*_controles.json`) |
 
 Régénérer le site :

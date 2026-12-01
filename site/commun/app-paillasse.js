@@ -628,6 +628,10 @@ function nomInstrumentFichier(id) {
     //       à sa position du moment ; le nom reste horizontal, décalé de (lx, ly) tourné }
     //       Glisser : Maj divise par 10, Ctrl+Maj par 100.
     //       touche : largeur du halo de touche au doigt, en pixels d'écran (absent = TOUCHE, 0 = rien).
+    //       pasPx : tours par pixel d'écran du glisser (prise directe), à la place du roulement du cylindre sous le
+    //       doigt (`rayonPx`, qui suit le zoom du dessin : dessin agrandi, vis plus fine) — vis GROSSIÈRE dont la
+    //       finesse ne doit pas dépendre du zoom ; la loi de vitesse s'applique par-dessus.
+    //       pasCtrl : tours d'un cran de molette avec Ctrl pour une vis `fin: false` (absent = 40 × pasMolette[0]).
     var VIS = [], ZONES = [];
     function lieuVis(o) {
       var p = o.pos ? o.pos() : o;
@@ -719,7 +723,7 @@ function nomInstrumentFichier(id) {
         }
         prise = { x: ev.clientX, y: ev.clientY, t: ev.timeStamp, id: prise.id };
         var fin = o.fin === false || !ev.shiftKey ? 1 : (ev.ctrlKey || ev.metaKey) ? 0.01 : 0.1;      // Maj ÷ 10, Ctrl+Maj ÷ 100
-        if (d) tourner(d / (2 * Math.PI * rayonPx()) * fin * gain);
+        if (d) tourner((o.pasPx ? d * o.pasPx : d / (2 * Math.PI * rayonPx())) * fin * gain);
       }
       function lacher() { prise = null; g.classList.remove("prise"); }
       g.addEventListener("pointerdown", function (ev) {
@@ -730,7 +734,7 @@ function nomInstrumentFichier(id) {
       g.addEventListener("pointerup", lacher); g.addEventListener("pointercancel", lacher);
       var v = { g: g, o: o, dessiner: dessiner, commencer: commencer, bouger: bouger, lacher: lacher, molette: function (k, ev) {
         var p = o.pasMolette || [1 / 40, 1 / 400], f = o.fin !== false, ultra = p[2] != null ? p[2] : p[1] / 10;
-        tourner(k * (!f ? (ev.ctrlKey && !ev.shiftKey ? 40 * p[0] : p[0]) : ev.shiftKey ? ((ev.ctrlKey || ev.metaKey) ? ultra : p[1]) : ev.ctrlKey ? 10 * p[0] : p[0]));      // Maj fin · Ctrl+Maj ultrafin · Ctrl gros
+        tourner(k * (!f ? (ev.ctrlKey && !ev.shiftKey ? (o.pasCtrl || 40 * p[0]) : p[0]) : ev.shiftKey ? ((ev.ctrlKey || ev.metaKey) ? ultra : p[1]) : ev.ctrlKey ? 10 * p[0] : p[0]));      // Maj fin · Ctrl+Maj ultrafin · Ctrl gros
       } };
       VIS.push(v); dessiner();
       if (parent) arbitreVis(parent);

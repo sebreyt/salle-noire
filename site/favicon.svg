@@ -1,15 +1,174 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<!-- Anneaux d’égale inclinaison au sodium : I = 1 + cos(2π r²/a²), rayon du p-ième anneau ∝ √p. -->
   <defs>
     <radialGradient id="g" cx="50%" cy="50%" r="50%">
       <stop offset="0" stop-color="#3a2a0c"/>
       <stop offset="1" stop-color="#08090b"/>
     </radialGradient>
+    <radialGradient id="a" cx="32" cy="32" r="25" gradientUnits="userSpaceOnUse">
+      <stop offset="0.0000" stop-color="#ffd66e"/>
+      <stop offset="0.0063" stop-color="#ffd66e"/>
+      <stop offset="0.0125" stop-color="#ffd66e"/>
+      <stop offset="0.0187" stop-color="#ffd66e"/>
+      <stop offset="0.0250" stop-color="#ffd66e"/>
+      <stop offset="0.0312" stop-color="#ffd66e"/>
+      <stop offset="0.0375" stop-color="#ffd66e"/>
+      <stop offset="0.0437" stop-color="#ffd66e"/>
+      <stop offset="0.0500" stop-color="#ffd66e"/>
+      <stop offset="0.0563" stop-color="#fed56e"/>
+      <stop offset="0.0625" stop-color="#fed56e"/>
+      <stop offset="0.0688" stop-color="#fed56d"/>
+      <stop offset="0.0750" stop-color="#fdd46d"/>
+      <stop offset="0.0813" stop-color="#fdd46d"/>
+      <stop offset="0.0875" stop-color="#fcd36d"/>
+      <stop offset="0.0938" stop-color="#fbd36c"/>
+      <stop offset="0.1000" stop-color="#fad26c"/>
+      <stop offset="0.1062" stop-color="#f9d16b"/>
+      <stop offset="0.1125" stop-color="#f7cf6b"/>
+      <stop offset="0.1187" stop-color="#f5ce6a"/>
+      <stop offset="0.1250" stop-color="#f3cc69"/>
+      <stop offset="0.1313" stop-color="#f1ca68"/>
+      <stop offset="0.1375" stop-color="#eec867"/>
+      <stop offset="0.1437" stop-color="#ebc666"/>
+      <stop offset="0.1500" stop-color="#e8c364"/>
+      <stop offset="0.1562" stop-color="#e4c063"/>
+      <stop offset="0.1625" stop-color="#e0bc61"/>
+      <stop offset="0.1688" stop-color="#dcb85f"/>
+      <stop offset="0.1750" stop-color="#d7b45d"/>
+      <stop offset="0.1812" stop-color="#d1af5a"/>
+      <stop offset="0.1875" stop-color="#cbaa58"/>
+      <stop offset="0.1938" stop-color="#c4a555"/>
+      <stop offset="0.2000" stop-color="#bd9f52"/>
+      <stop offset="0.2062" stop-color="#b6994e"/>
+      <stop offset="0.2125" stop-color="#ae924b"/>
+      <stop offset="0.2188" stop-color="#a58b47"/>
+      <stop offset="0.2250" stop-color="#9c8343"/>
+      <stop offset="0.2313" stop-color="#937b3f"/>
+      <stop offset="0.2375" stop-color="#89733b"/>
+      <stop offset="0.2437" stop-color="#7e6a37"/>
+      <stop offset="0.2500" stop-color="#746132"/>
+      <stop offset="0.2562" stop-color="#69582d"/>
+      <stop offset="0.2625" stop-color="#5e4f29"/>
+      <stop offset="0.2687" stop-color="#534524"/>
+      <stop offset="0.2750" stop-color="#483c1f"/>
+      <stop offset="0.2812" stop-color="#3d331a"/>
+      <stop offset="0.2875" stop-color="#322a16"/>
+      <stop offset="0.2938" stop-color="#282111"/>
+      <stop offset="0.3000" stop-color="#1e190d"/>
+      <stop offset="0.3063" stop-color="#151209"/>
+      <stop offset="0.3125" stop-color="#0d0b06"/>
+      <stop offset="0.3187" stop-color="#060503"/>
+      <stop offset="0.3250" stop-color="#020101"/>
+      <stop offset="0.3312" stop-color="#000000"/>
+      <stop offset="0.3375" stop-color="#040302"/>
+      <stop offset="0.3438" stop-color="#0a0804"/>
+      <stop offset="0.3500" stop-color="#120f08"/>
+      <stop offset="0.3563" stop-color="#1c180c"/>
+      <stop offset="0.3625" stop-color="#282111"/>
+      <stop offset="0.3688" stop-color="#352c17"/>
+      <stop offset="0.3750" stop-color="#42381d"/>
+      <stop offset="0.3812" stop-color="#514423"/>
+      <stop offset="0.3875" stop-color="#61512a"/>
+      <stop offset="0.3937" stop-color="#705e31"/>
+      <stop offset="0.4000" stop-color="#806c37"/>
+      <stop offset="0.4062" stop-color="#90793e"/>
+      <stop offset="0.4125" stop-color="#a08645"/>
+      <stop offset="0.4188" stop-color="#af934b"/>
+      <stop offset="0.4250" stop-color="#bc9e51"/>
+      <stop offset="0.4313" stop-color="#c9a957"/>
+      <stop offset="0.4375" stop-color="#d4b25b"/>
+      <stop offset="0.4437" stop-color="#ddba5f"/>
+      <stop offset="0.4500" stop-color="#e4c062"/>
+      <stop offset="0.4562" stop-color="#e9c465"/>
+      <stop offset="0.4625" stop-color="#ebc666"/>
+      <stop offset="0.4688" stop-color="#ebc565"/>
+      <stop offset="0.4750" stop-color="#e8c364"/>
+      <stop offset="0.4813" stop-color="#e3be62"/>
+      <stop offset="0.4875" stop-color="#dab75e"/>
+      <stop offset="0.4938" stop-color="#cfae59"/>
+      <stop offset="0.5000" stop-color="#c1a253"/>
+      <stop offset="0.5062" stop-color="#b2954d"/>
+      <stop offset="0.5125" stop-color="#a08645"/>
+      <stop offset="0.5188" stop-color="#8d763d"/>
+      <stop offset="0.5250" stop-color="#786534"/>
+      <stop offset="0.5312" stop-color="#63532b"/>
+      <stop offset="0.5375" stop-color="#4e4222"/>
+      <stop offset="0.5437" stop-color="#3a3119"/>
+      <stop offset="0.5500" stop-color="#272111"/>
+      <stop offset="0.5563" stop-color="#17130a"/>
+      <stop offset="0.5625" stop-color="#0a0804"/>
+      <stop offset="0.5687" stop-color="#010101"/>
+      <stop offset="0.5750" stop-color="#030201"/>
+      <stop offset="0.5813" stop-color="#0d0b06"/>
+      <stop offset="0.5875" stop-color="#1c170c"/>
+      <stop offset="0.5938" stop-color="#2e2714"/>
+      <stop offset="0.6000" stop-color="#43381d"/>
+      <stop offset="0.6062" stop-color="#594b26"/>
+      <stop offset="0.6125" stop-color="#705e30"/>
+      <stop offset="0.6188" stop-color="#86703a"/>
+      <stop offset="0.6250" stop-color="#9b8243"/>
+      <stop offset="0.6312" stop-color="#ae924b"/>
+      <stop offset="0.6375" stop-color="#bea052"/>
+      <stop offset="0.6438" stop-color="#cbab58"/>
+      <stop offset="0.6500" stop-color="#d4b25b"/>
+      <stop offset="0.6562" stop-color="#d8b55d"/>
+      <stop offset="0.6625" stop-color="#d7b55d"/>
+      <stop offset="0.6687" stop-color="#d2b05a"/>
+      <stop offset="0.6750" stop-color="#c7a756"/>
+      <stop offset="0.6813" stop-color="#b89b4f"/>
+      <stop offset="0.6875" stop-color="#a58b47"/>
+      <stop offset="0.6937" stop-color="#8f783e"/>
+      <stop offset="0.7000" stop-color="#776433"/>
+      <stop offset="0.7063" stop-color="#5d4e28"/>
+      <stop offset="0.7125" stop-color="#44391d"/>
+      <stop offset="0.7188" stop-color="#2c2513"/>
+      <stop offset="0.7250" stop-color="#17140a"/>
+      <stop offset="0.7312" stop-color="#080603"/>
+      <stop offset="0.7375" stop-color="#000000"/>
+      <stop offset="0.7438" stop-color="#090704"/>
+      <stop offset="0.7500" stop-color="#19150b"/>
+      <stop offset="0.7562" stop-color="#2f2714"/>
+      <stop offset="0.7625" stop-color="#483c1f"/>
+      <stop offset="0.7688" stop-color="#61522a"/>
+      <stop offset="0.7750" stop-color="#7b6735"/>
+      <stop offset="0.7812" stop-color="#937b3f"/>
+      <stop offset="0.7875" stop-color="#a78c48"/>
+      <stop offset="0.7937" stop-color="#b7994f"/>
+      <stop offset="0.8000" stop-color="#c1a253"/>
+      <stop offset="0.8063" stop-color="#c5a555"/>
+      <stop offset="0.8125" stop-color="#c2a354"/>
+      <stop offset="0.8187" stop-color="#b99b50"/>
+      <stop offset="0.8250" stop-color="#a98e49"/>
+      <stop offset="0.8313" stop-color="#947c40"/>
+      <stop offset="0.8375" stop-color="#7b6835"/>
+      <stop offset="0.8438" stop-color="#605129"/>
+      <stop offset="0.8500" stop-color="#44391d"/>
+      <stop offset="0.8562" stop-color="#2a2312"/>
+      <stop offset="0.8625" stop-color="#141008"/>
+      <stop offset="0.8688" stop-color="#040302"/>
+      <stop offset="0.8750" stop-color="#030201"/>
+      <stop offset="0.8812" stop-color="#110e07"/>
+      <stop offset="0.8875" stop-color="#272111"/>
+      <stop offset="0.8938" stop-color="#41361c"/>
+      <stop offset="0.9000" stop-color="#5c4d28"/>
+      <stop offset="0.9062" stop-color="#776433"/>
+      <stop offset="0.9125" stop-color="#8e773d"/>
+      <stop offset="0.9187" stop-color="#a18745"/>
+      <stop offset="0.9250" stop-color="#ad914b"/>
+      <stop offset="0.9313" stop-color="#b1954d"/>
+      <stop offset="0.9375" stop-color="#ae924b"/>
+      <stop offset="0.9437" stop-color="#a38946"/>
+      <stop offset="0.9500" stop-color="#90793e"/>
+      <stop offset="0.9563" stop-color="#796534"/>
+      <stop offset="0.9625" stop-color="#5d4e28"/>
+      <stop offset="0.9688" stop-color="#41361c"/>
+      <stop offset="0.9750" stop-color="#262010"/>
+      <stop offset="0.9812" stop-color="#0f0d07"/>
+      <stop offset="0.9875" stop-color="#010101"/>
+      <stop offset="0.9938" stop-color="#070603"/>
+      <stop offset="1.0000" stop-color="#19150b"/>
+    </radialGradient>
   </defs>
   <rect width="64" height="64" rx="14" fill="url(#g)"/>
-  <g fill="none" stroke="#e0b84c">
-    <circle cx="32" cy="32" r="5" stroke-width="4"/>
-    <circle cx="32" cy="32" r="13" stroke-width="3.4" stroke-opacity=".85"/>
-    <circle cx="32" cy="32" r="19.5" stroke-width="2.8" stroke-opacity=".65"/>
-    <circle cx="32" cy="32" r="25" stroke-width="2.3" stroke-opacity=".45"/>
-  </g>
+  <circle cx="32" cy="32" r="25" fill="url(#a)"/>
 </svg>
