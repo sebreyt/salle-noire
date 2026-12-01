@@ -953,7 +953,9 @@
       observe: TRAD("La lumière blanche ne donne de franges qu'au voisinage immédiat du contact optique, à quelques longueurs d'onde près. Au centre, la frange achromatique, de différence de marche nulle, est commune à toutes les couleurs ; de part et d'autre, quelques franges colorées (les teintes de Newton), puis un blanc d'ordre supérieur, où toutes les couleurs se mêlent. Repérer la frange achromatique situe le contact bien plus précisément que la teinte plate au sodium."),
       etapes: [TRAD("Partir du Michelson réglé : lame d'air au voisinage du contact, teinte plate au sodium."),
         TRAD("Incliner un miroir avec C₁ ou C₂ pour former un coin d'air, et observer le plan des miroirs : leur image sur l'écran par la lentille de 20 cm, ou l'œil accommodé sur eux. Plus il y a de franges, plus le champ couvre d'épaisseurs : le contact s'y trouve plus vite, mais les franges colorées sont plus serrées."),
-        TRAD("Remplacer la lampe au sodium par la lanterne, puis charioter très lentement (Ctrl+Maj et molette sur C₃), d'un côté puis de l'autre, jusqu'à voir les couleurs.")],
+        // fonction : évaluée à la construction du panneau, quand on sait si l'appareil est tactile (pas de Ctrl+Maj au doigt)
+        function () { return TAC ? TRAD("Remplacer la lampe au sodium par la lanterne, puis charioter très lentement (bouton Fin, et glisser sur C₃), d'un côté puis de l'autre, jusqu'à voir les couleurs.")
+          : TRAD("Remplacer la lampe au sodium par la lanterne, puis charioter très lentement (Ctrl+Maj et molette sur C₃), d'un côté puis de l'autre, jusqu'à voir les couleurs."); }],
       titre: TRAD("des franges colorées dans le champ, en coin d'air, en lumière blanche (le contact optique devient soigné).") },
     { id: "cannele", nom: TRAD("Spectre cannelé"),
       observe: TRAD("Dans le blanc d'ordre supérieur, l'œil ne voit plus de franges. Pourtant, en un point de différence de marche δ, chaque longueur d'onde garde sa propre intensité, maximale quand δ est un multiple de λ, nulle à mi-chemin : le spectre de la lumière reçue en ce point est cannelé, de bandes sombres régulièrement espacées en 1/λ, distantes de λ²/δ en longueur d'onde. Plus δ est grand, plus elles sont serrées ; plus fines que la résolution du spectromètre, elles ne sont plus séparées."),
@@ -1488,12 +1490,13 @@
     franges: { t1: TRAD("{0}la lampe au sodium près de l'appareil, dépoli posé, iris grand ouvert, sans lentille d'entrée ; en sortie, la lentille 1 m et l'écran dans son plan focal image (ou l'œil sans lentille, accommodé à l'infini) : des anneaux à l'infini.", [UN_MONTAGE]),
       t2: TRAD("Étagère, onglet Sources : Sodium ; onglet Entrée : le dépoli, les lentilles retirées ; onglet Sortie : la lentille 1 m, puis l'écran glissé à un mètre d'elle.") },
     blanc: { t1: TRAD("{0}le contact trouvé d'abord au sodium (teinte plate), puis un coin d'air : la lanterne au bout du banc d'entrée, sans dépoli, et l'image des miroirs sur l'écran par la lentille 20 cm ; charioter alors très lentement.", [UN_MONTAGE]),
-      t2: TRAD("Étagère, onglet Sources : Lanterne ; onglet Sortie : la lentille 20 cm, l'écran à un mètre d'elle ; C₁ ou C₂ pour incliner un miroir, puis Ctrl+Maj et molette sur C₃.") }
+      t2: TRAD("Étagère, onglet Sources : Lanterne ; onglet Sortie : la lentille 20 cm, l'écran à un mètre d'elle ; C₁ ou C₂ pour incliner un miroir, puis Ctrl+Maj et molette sur C₃."),
+      t2Doigt: TRAD("Étagère, onglet Sources : Lanterne ; onglet Sortie : la lentille 20 cm, l'écran à un mètre d'elle ; C₁ ou C₂ pour incliner un miroir, puis bouton Fin, et glisser sur C₃.") }
   };
   function recours(c, vo, sym) {
     var r = RECOURS[vo === "images" ? "images" : vo === "blanc" ? "blanc" : "franges"];
     return { cle: "rec-" + c + "-" + vo, sym: sym, recours: true,
-      t1: r.t1 + (c === "comp" && vo === "images" ? TRAD(" Puis la feuille sur M₂ : seules restent les images données par M₁, à travers la compensatrice.") : ""), t2: r.t2 };
+      t1: r.t1 + (c === "comp" && vo === "images" ? TRAD(" Puis la feuille sur M₂ : seules restent les images données par M₁, à travers la compensatrice.") : ""), t2: TAC && r.t2Doigt ? r.t2Doigt : r.t2 };   // au doigt, ni Ctrl ni molette
   }
   function appliquerGeste(st, id, vo) { var g = GESTES.filter(function (x) { return x.id === id; })[0]; g.f(st, vo); return st; }
   // Diagnostic du montage pour le réglage c (voie vo) : null si sa figure suffit (ou si aucun geste de montage n'y

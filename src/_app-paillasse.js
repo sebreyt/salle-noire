@@ -1434,7 +1434,7 @@ function nomInstrumentFichier(id) {
         var c = el("div", "pl-mp-c", it);
         el("div", "pl-mp-h", c, TRAD("Ce qu'on observe")); el("p", "pl-mp-t", c, m.observe);
         el("div", "pl-mp-h", c, TRAD("Comment faire"));
-        var ol = el("ol", "pl-mp-e", c); m.etapes.forEach(function (e) { el("li", "", ol, e); });
+        var ol = el("ol", "pl-mp-e", c); m.etapes.forEach(function (e) { el("li", "", ol, typeof e === "function" ? e() : e); });   // fonction : texte selon l'appareil (souris ou doigt)
         el("p", "pl-mp-q", c, TRAD("Coché quand : {0}", [m.titre]));
         items[m.id] = it;
       });
