@@ -1236,9 +1236,13 @@
     if (st.lampe === "na" && Math.abs(e) > 0.05e-3) {
       var mP = variante(st, CO, function (s) { var b = inclinaison(s); viser(s, epaisseur(s) + 0.145e-3, b.ax, b.ay); });
       var mM = variante(st, CO, function (s) { var b = inclinaison(s); viser(s, epaisseur(s) - 0.145e-3, b.ax, b.ay); });
-      if (Math.max(mP.V, mM.V) > 0.35 && Math.max(mP.V, mM.V) > 2 * R.m.V + 0.15 && mA.V < 0.35)
+      // Sens : vers le contact dès que ce côté redonne du contraste. Les deux coïncidences voisines se valent presque
+      // toujours ; le « meilleur côté » seul renvoyait en arrière l'élève qui chariotait vers le contact (sodium,
+      // e = 0,17 mm), puis `o-C3` le renvoyait en avant : ping-pong sans fin d'un cran (banc/chain.js, cfg défilement).
+      var vMax = Math.max(mP.V, mM.V), versC = e > 0 ? -1 : 1, vC = versC > 0 ? mP.V : mM.V;
+      if (vMax > 0.35 && vMax > 2 * R.m.V + 0.15 && mA.V < 0.35)
         return { cle: cle + "-anti", t1: TRAD("Si le contraste n'est pas satisfaisant, on est peut-être sur une anticoïncidence du doublet : charioter légèrement."),
-          t2: geste("C3", mP.V > mM.V ? 1 : -1) };
+          t2: geste("C3", vC > 0.35 ? versC : (mP.V > mM.V ? 1 : -1)) };
     }
     if (mA.V > 0.35 && mA.V >= mE.V) return { cle: cle + "-alpha", t1: TRAD("Un éclairement uniforme : le parallélisme des miroirs n'est pas satisfaisant ; revenir au parallélisme grossier (C₁, C₂)."),
       t2: gesteAlpha(st, al < 0.05e-3) };
@@ -1251,10 +1255,31 @@
   }
   // Cible des indices = le réglage ou la manipulation que l'élève a choisi (clic sur sa puce, manipulation ouverte),
   // sinon le premier réglage non atteint. Un réglage atteint mais pas soigné ne retient pas la cible automatique.
-  function cible(faits, vise) {
+  // `R` (l'analyse du moment) fait foi par-dessus les cases : `fin` et `contact` restent cochées quand on incline un
+  // miroir ou qu'on chariote (c'est voulu), si bien qu'un chariot à 3 mm laissait dire « Le Michelson est réglé » alors
+  // que `R.ok.contact` était faux. Sans `R` (aperçus, tests, appels à deux arguments), les cases font foi comme avant.
+  function cible(faits, vise, R) {
     if (vise && (estManip(vise) || ETAPES.some(function (x) { return x.id === vise; }))) return vise;
-    for (var i = 0; i < ETAPES.length; i++) if (!faits[ETAPES[i].id]) return ETAPES[i].id;   // sautée ou au laser : passée
+    for (var i = 0; i < ETAPES.length; i++) {
+      var id = ETAPES[i].id;
+      if (!faits[id] || (R && R.ok && !R.ok[id])) return id;   // non cochée, ou cochée mais que l'appareil ne tient plus
+    }
     return null;                                  // Michelson réglé : les indices attendent une manipulation ouverte
+  }
+  // Cochage des étapes après une analyse (seule règle, appelée par `analyser()` de l'interface et par les scripts
+  // d'audit, qui la recopiaient) : atteintes cochées, soignées étoilées, dans n'importe quel ordre ; jamais décochées,
+  // sauf compensatrice et parallélisme grossier perdus — le parallélisme fin et le contact restent acquis (on incline
+  // exprès un miroir pour le coin d'air, la lumière blanche), d'où le `R` de `cible()`. Rend les noms nouveaux.
+  function cocherEtapes(etapes, R) {
+    var neuf = [], soin = [], vus = [];
+    ["comp", "grossier"].forEach(function (id) { if (!R.ok[id] && etapes[id]) delete etapes[id]; });
+    ETAPES.forEach(function (d) {
+      var f = etapes[d.id];
+      if (R.top[d.id] && f !== "soignee") { etapes[d.id] = "soignee"; soin.push(d.nom); }
+      else if (R.ok[d.id] && !atteinte(f)) { etapes[d.id] = true; neuf.push(d.nom); }
+    });
+    MANIPS.forEach(function (d) { if (R.ok[d.id] && !atteinte(etapes[d.id])) { etapes[d.id] = true; vus.push(d.nom); } });
+    return { neuf: neuf, soin: soin, vus: vus };
   }
   var APPLIS = {
     coherence: TRAD("En lame d'air (ou en coin d'air, dans le plan des miroirs), au mercure haute pression et son filtre interférentiel : partir du contact optique et charioter dans le même sens jusqu'à la disparition du contraste (lire C₃ aux deux bouts)."),
@@ -1274,6 +1299,8 @@
   // même symptôme revient après deux indices (`o.recours`, compté par l'interface), un montage de référence
   // (`RECOURS`, ceux de CONFIGS), sans prétendre que c'est le seul. Un réglage soigné ne passe pas par là.
   var SODIUM = TRAD("Étagère, onglet Sources : un clic sur la carte Sodium, elle remplace la lampe.");
+  // Anneaux de la lame d'air, localisés à l'infini (étape « fin » et manipulations).
+  var INFINI = TRAD("Les anneaux sont localisés à l'infini : l'œil accommode à l'infini (dépoli près de la lampe), ou on les recueille sur un écran dans le plan focal image de la lentille de 1 m.");
   function FERMER_IRIS() { return TRAD("Fermer l'iris : {0}.", [gesteCoque("iris-bas")]); }
   function OUVRIR_IRIS() { return TRAD("Ouvrir l'iris : {0}.", [gesteCoque("iris-haut")]); }
   var POSER_IRIS = TRAD("Poser l'iris : étagère, onglet Entrée, un clic sur sa carte.");
@@ -1400,7 +1427,10 @@
       quoi: function (st, vo) { return vo === "images" ? TRAD("ouvrir un peu l'iris : plus de lumière, des images encore petites") : TRAD("ouvrir l'iris : une source étendue éclaire tout le champ, et donne plus de lumière"); },
       comment: function () { return OUVRIR_IRIS(); } },
     { id: "det-infini", voies: ["franges"],
-      possible: function (st, G, vo) { return vo !== "blanc" && G.plan !== "infini" && lampe(st).type !== "point"; },
+      // « à l'infini, où sont les anneaux d'une lame d'air » ne se promet que si l'appareil peut en donner : au-delà de
+      // ALPHA_ANNEAUX (30 µrad) ils n'y sont pas (V 0,09 à 30 µrad), et la voie « plate » de l'étape contact y envoyait
+      // l'élève à α = 0,45 mrad.
+      possible: function (st, G, vo) { return vo !== "blanc" && G.plan !== "infini" && lampe(st).type !== "point" && anneauxPossibles(st); },
       f: function (s) { if (s.det === "oeil") s.accMode = "infini"; else ecranInfini(s); },
       quoi: function () { return TRAD("observer à l'infini, où sont les anneaux d'une lame d'air"); },
       comment: function (st) { return gesteDetecteur(st, "infini"); } },
@@ -1474,9 +1504,12 @@
     // Lame d'air d'un appareil encore incliné : les anneaux promis à l'infini n'y seraient pas, et ni les gestes de
     // montage ni le montage de référence ne les feraient venir (c'est l'appareil qu'il faut incliner autrement) :
     // pas d'indice de montage, l'appareil prend la main (`n-coin`, `diagBrouille`).
-    if (vo === "anneaux" && !anneauxPossibles(st)) return null;
     var sym = c + ":" + F0.sym, fam = vo === "images" ? "images" : "franges";
+    // Dernier recours AVANT le retour ci-dessous : sans lui, un appareil trop incliné pour les anneaux (le cas où l'élève
+    // est le plus perdu) n'avait jamais droit au montage de référence, et l'indice répétait « revenir aux réglages
+    // précédents ».
     if (o && o.recours) return recours(c, vo, sym);
+    if (vo === "anneaux" && !anneauxPossibles(st)) return null;
     var L = GESTES.filter(function (g) { return g.voies.indexOf(fam) >= 0 && g.possible(st, R.G, vo); });
     // meilleur essai : une figure qui suffit l'emporte, à égalité le premier geste du catalogue (rangé du plus simple au
     // plus lourd : à saturation, « ouvrir l'iris » et « retirer le dépoli » valent autant), sinon le meilleur score
@@ -1522,8 +1555,6 @@
     if (c === "comp") {
       if (parM1) return at ? soin({ cle: "cs", t1: TRAD("confondre exactement le fantôme et l'image principale avec B₁ et B₂ ; puis rendre les anneaux bien ronds près du contact optique."), t2: gesteComp(st) })
         : { cle: "c-B", t1: TRAD("L'image principale et, plus pâle, son fantôme sont séparés : la compensatrice n'est pas parallèle à la séparatrice ; amener le fantôme sur l'image principale avec B₁ et B₂."), t2: gesteComp(st) + POUR_MOI };
-      if (m.V < 0.35 || !R.vu.anneaux) return { cle: "cr-anneaux", t1: TRAD("Pas d'anneaux nets à juger : la rondeur ne se voit que miroirs parallèles, près du contact. Régler la compensatrice sur les images d'un petit trou de lumière, ou passer d'abord aux réglages suivants (clic sur leur puce)."),
-        t2: TRAD("Le diaphragme presque fermé, regardé à l'œil sur la source, puis la feuille sur M₂.") + POUR_MOI };
       if (Math.abs(G.e) >= 0.35e-3) return { cle: "cr-loin", t1: TRAD("Se rapprocher du contact optique pour juger de la rondeur des anneaux : charioter, les anneaux rentrent et grossissent."), t2: gesteC3(st, 0) };
       d = { cle: "cr-ell", t1: TRAD("anneaux encore un peu elliptiques : B₁ place le grand axe suivant la verticale ou l'horizontale, B₂ diminue l'excentricité."), t2: gesteComp(st) };
       return at ? soin(d) : { cle: d.cle, t1: TRAD("Anneaux elliptiques : la compensatrice n'est pas parallèle à la séparatrice ; B₁ place le grand axe suivant la verticale ou l'horizontale, B₂ diminue l'excentricité."), t2: d.t2 };
@@ -1559,6 +1590,11 @@
           t2: st.det === "oeil" ? TRAD("{0}sous l'image, « Sur les miroirs ».", [(sansLentille(st) ? "" : TRAD("Retirer les lentilles de sortie ; "))]) : TRAD("Étagère, onglet Sortie : un clic sur la carte Œil, il remplace l'écran ; retirer les lentilles de sortie ; sous l'image, « Sur les miroirs ».") };
         return diagBrouille(st, CO, R, "n");
       }
+      // Les anneaux d'une lame d'air ne se voient qu'au plan de l'infini, et le centrage du contraste suppose une zone
+      // contrastée : sans ces deux gardes, un champ à V = Vmax = 0 (mercure sans filtre, iris de 0,4 mm, e = 3,4 mm) et
+      // un coin d'air observé à 0,6 m des miroirs recevaient tous deux « amener au centre la zone la mieux contrastée ».
+      if (G.plan !== "infini") return { cle: "n-infini", t1: INFINI, t2: gesteDetecteur(st, "infini") };
+      if (!m.nl || m.Vmax < 0.5) return diagBrouille(st, CO, R, "n");
       if (!at) return { cle: "n-centre", t1: TRAD("Amener au centre de la figure la zone la mieux contrastée, avec les vis fines A₁ et A₂ : quand elle l'atteint, toute la figure gagne en contraste d'un coup."),
         t2: gesteAlpha(st, true) };
       // test de la tête : en se déplaçant de ±1 cm, la pupille regarde des zones des miroirs d'épaisseurs e ± α·1 cm
@@ -1606,9 +1642,9 @@
     var I = indiceBrut(st, CO, R, faits, vise, o);
     // images de M₁, face de l'iris affichée : on n'y voit pas l'image fantôme
     if (vue(st) === "iris" && /^(cs|c-)/.test(I.cle || "")) I = { cle: I.cle, t1: I.t1 + TRAD(" Ne pas regarder la face de l'iris pour cela : on n'y voit pas l'image de la compensatrice ; observer à l'œil."), t2: I.t2 };
-    if (!vise && I.cle !== "fini") {
+    if (!vise && I.cle !== "fini" && I.cle !== "fini-noir") {
       var aS = ETAPES.filter(function (x) { return faits[x.id] === true && R.ok[x.id] && !R.top[x.id]; })[0];
-      if (aS && aS.id !== cible(faits, vise)) I = { cle: I.cle, t1: I.t1 + TRAD(" (« {0} » peut encore être soigné : cliquer sa puce, en bas.)", [aS.nom]), t2: I.t2 };
+      if (aS && aS.id !== cible(faits, vise, R)) I = { cle: I.cle, t1: I.t1 + TRAD(" (« {0} » peut encore être soigné : cliquer sa puce, en bas.)", [aS.nom]), t2: I.t2 };
     }
     return I;
   }
@@ -1627,8 +1663,14 @@
   }
   var LANTERNE = TRAD("Étagère, onglet Sources : un clic sur la carte Lanterne, elle remplace la lampe.");
   function indiceBrut(st, CO, R, faits, vise, o) {
-    var c = cible(faits, vise), m = R.m, G = R.G, d, L = lampe(st);
-    if (!c) return { cle: "fini", t1: TRAD("Le Michelson est réglé : lame d'air au contact optique. Ouvrir une manipulation (bouton « Manipulations », en bas) : les indices aident alors sur elle."), t2: "" };
+    var c = cible(faits, vise, R), m = R.m, G = R.G, d, L = lampe(st);
+    // Tout est coché et l'appareil tient : « réglé ». Reste le montage : si rien n'arrive au détecteur, le dire plutôt que
+    // renvoyer l'élève aux manipulations, où il ne verrait rien non plus (lampe éteinte ou changée, iris fermé, écran
+    // hors du faisceau). Un champ uniforme n'est pas ce cas : au contact, la teinte plate est le but.
+    if (!c) return R.sombre || (m && m.nl === 0)
+      ? { cle: "fini-noir", t1: TRAD("Le Michelson est réglé, mais le champ est noir : c'est l'éclairage ou le détecteur qu'il faut revoir, pas l'appareil."),
+        t2: TRAD("Vérifier la lampe (étagère, onglet Sources : un clic sur sa carte), l'iris et le dépoli, puis le détecteur (écran dans le faisceau, ou œil).") }
+      : { cle: "fini", t1: TRAD("Le Michelson est réglé : lame d'air au contact optique. Ouvrir une manipulation (bouton « Manipulations », en bas) : les indices aident alors sur elle."), t2: "" };
     if (!estManip(c)) return indiceReglage(st, CO, R, c, o);
     if (R.ok[c]) return { cle: c + "-ok", t1: TRAD("Manipulation « {0} » : le phénomène est dans le champ.", [nomEtape(c)]), t2: "" };
     if (c === "laser") return indiceLaserLoin(st, R);
@@ -1693,7 +1735,7 @@
       if (c === "coherence" && !hgVert(st) && st.lampe !== "na") return { cle: "h-lampe", t1: TRAD("Observer les anneaux avec la lampe au mercure et le filtre interférentiel devant elle : une seule raie, assez fine pour des anneaux loin du contact, assez large pour qu'ils finissent par se brouiller."),
         t2: TRAD("Étagère, onglet Sources : la carte Mercure ; onglet Entrée : la carte Filtre, puis « Interférentiel » au bandeau du filtre.") };
       if ((c === "doublet" || c === "rayons" || c === "rolecomp" || (c === "defilement" && !hgVert(st)) || L.type !== "spectrale") && st.lampe !== "na") return { cle: "n-lampe", t1: TRAD("Observer les anneaux avec la lampe au sodium."), t2: SODIUM };
-      if (G.plan !== "infini" && !((c === "coherence" || c === "mercure") && G.plan === "miroirs")) return { cle: "n-infini", t1: TRAD("Les anneaux sont localisés à l'infini : l'œil accommode à l'infini (dépoli près de la lampe), ou on les recueille sur un écran dans le plan focal image de la lentille de 1 m."),
+      if (G.plan !== "infini" && !((c === "coherence" || c === "mercure") && G.plan === "miroirs")) return { cle: "n-infini", t1: INFINI,
         t2: gesteDetecteur(st, "infini") };
       if (G.collimate || !m.nl) return { cle: "n-conv", t1: TRAD("Pour voir les anneaux, il faut un faisceau convergent vers les miroirs : dépoli près de la lampe, ou le condenseur, qui forme l'image de la lampe sur les miroirs."),
         t2: !st.depoli && st.ent.cond == null ? TRAD("Poser le dépoli ou le condenseur : étagère, onglet Entrée.") : st.iris != null ? OUVRIR_IRIS() : TRAD("Retirer la lentille d'entrée : un clic sur sa carte (étagère, onglet Entrée){0}.", [gesteCoque("suppr")]) };
@@ -1801,7 +1843,7 @@
     deltaCentre: deltaCentre, transfert: transfert, geometrie: geometrie, mesure: mesure, analyse: analyse, assezDeLumiere: assezDeLumiere,
     passeCapteur: passeCapteur, photodiode: photodiode, peignePD: peignePD, barrette: barrette, spectro: spectro, fenetreSpectro: fenetreSpectro,
     modeAcc: modeAcc, accommodation: accommodation, accPour: accPour, accommoder: accommoder,
-    L_BARRETTE: L_BARRETTE, CAPTEURS: CAPTEURS, capteurs: capteurs, ETAPES: ETAPES, indice: indice, cible: cible, atteinte: atteinte,
+    L_BARRETTE: L_BARRETTE, CAPTEURS: CAPTEURS, capteurs: capteurs, ETAPES: ETAPES, indice: indice, cible: cible, cocherEtapes: cocherEtapes, atteinte: atteinte,
     SEUILS: SEUILS, niveauReglage: niveauReglage, voie: voie, figureDe: figureDe, GESTES: GESTES,
     appliquerGeste: appliquerGeste, zSource: zSource, migrerEtapes: migrerEtapes
   };
@@ -4001,7 +4043,7 @@
       intro: TRAD("Ce qu'un Michelson réglé permet de voir, dans l'ordre qu'on veut. Ouvrir une manipulation : « Un indice » aide alors sur elle. La case se coche quand on a vu le phénomène."),
       a3: TRAD("<b>Manipulations</b> — ce que montre un Michelson, un phénomène à la fois : ce qu'on observe, comment faire ; la case se coche quand on l'a vu") });
     function majEtapes() {
-      RE.maj(st.etapes, cible(st.etapes, st.vise), st.vise);
+      RE.maj(st.etapes, cible(st.etapes, st.vise, dernier), st.vise);
       var vus = {}; MANIPS.forEach(function (x) { vus[x.id] = atteinte(st.etapes[x.id]); });
       MP.maj(vus, st.vise);
     }
@@ -4011,16 +4053,7 @@
       var R;
       try { R = analyse(st, CO); } catch (e) { return null; }
       dernier = R;
-      var neuf = [], soin = [], vus = [];
-      // Compensatrice et parallélisme grossier perdus (état de nouveau hors du seuil « atteint ») : décochés ; le
-      // parallélisme fin et le contact restent acquis (on incline exprès un miroir pour le coin d'air, la lumière blanche)
-      ["comp", "grossier"].forEach(function (id) { if (!R.ok[id] && st.etapes[id]) delete st.etapes[id]; });
-      ETAPES.forEach(function (d) {
-        var f = st.etapes[d.id];
-        if (R.top[d.id] && f !== "soignee") { st.etapes[d.id] = "soignee"; soin.push(d.nom); }
-        else if (R.ok[d.id] && !atteinte(f)) { st.etapes[d.id] = true; neuf.push(d.nom); }
-      });
-      MANIPS.forEach(function (d) { if (R.ok[d.id] && !atteinte(st.etapes[d.id])) { st.etapes[d.id] = true; vus.push(d.nom); } });
+      var co = cocherEtapes(st.etapes, R), neuf = co.neuf, soin = co.soin, vus = co.vus;
       // doublet : une anticoïncidence vue (gardée), puis des anneaux du sodium de nouveau contrastés à au moins 0,1 mm de
       // chariot d'elle (coïncidence suivante à λ²/4Δλ ≈ 0,145 mm)
       var c = Math.round(st.C3 * 100) / 100;
